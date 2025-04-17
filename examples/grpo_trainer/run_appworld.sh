@@ -1,21 +1,21 @@
 
 train_batch_size=16
 val_batch_size=128
-group_size=5
+group_size=10
 
 # --------- Start AppWorld Servers ---------
 read -r -d '' APPWORLD_COMMANDS << 'EOF'
 
 train_batch_size=16
 val_batch_size=128
-group_size=5
+group_size=10
 
 source ~/miniconda3/etc/profile.d/conda.sh
 
 # start appworld server
 conda activate appworld
-pkill -f "appworld serve environment"
-sleep 10
+pkill -f "appworld serve"
+sleep 5
 
 total_instances=$((train_batch_size * group_size + val_batch_size))
 for ((i=0; i<total_instances; i++))
@@ -25,14 +25,13 @@ do
     appworld serve environment --port $port &
 done
 
-sleep 10
-
 EOF
 
-echo "$APPWORLD_COMMANDS" > examples/grpo_trainer/start_appworld.sh
-chmod +x examples/grpo_trainer/start_appworld.sh
-nohup bash examples/grpo_trainer/start_appworld.sh > appworld_launcher.log 2>&1 &
+echo "$APPWORLD_COMMANDS" > examples/grpo_trainer/start_appworld_server.sh
+chmod +x examples/grpo_trainer/start_appworld_server.sh
+nohup bash examples/grpo_trainer/start_appworld_server.sh > appworld_server.log 2>&1 &
 
+sleep 15
 
 # start training
 set -x
@@ -59,7 +58,7 @@ python3 -m verl.trainer.main_ppo \
     actor_rollout_ref.model.path=Qwen/Qwen2.5-1.5B-Instruct \
     actor_rollout_ref.actor.optim.lr=1e-6 \
     actor_rollout_ref.model.use_remove_padding=True \
-    actor_rollout_ref.actor.ppo_mini_batch_size=256 \
+    actor_rollout_ref.actor.ppo_mini_batch_size=128 \
     actor_rollout_ref.actor.ppo_micro_batch_size_per_gpu=16 \
     actor_rollout_ref.actor.use_kl_loss=True \
     actor_rollout_ref.actor.kl_loss_coef=0.01 \
@@ -75,7 +74,7 @@ python3 -m verl.trainer.main_ppo \
     actor_rollout_ref.rollout.enforce_eager=False \
     actor_rollout_ref.rollout.free_cache_engine=False \
     actor_rollout_ref.rollout.max_num_batched_tokens=20000 \
-    actor_rollout_ref.rollout.val_kwargs.temperature=0.2 \
+    actor_rollout_ref.rollout.val_kwargs.temperature=0.5 \
     actor_rollout_ref.rollout.val_kwargs.do_sample=True \
     actor_rollout_ref.ref.log_prob_micro_batch_size_per_gpu=16 \
     actor_rollout_ref.ref.fsdp_config.param_offload=True \
@@ -83,7 +82,7 @@ python3 -m verl.trainer.main_ppo \
     actor_rollout_ref.actor.invalid_action_penalty_coef=0.1 \
     algorithm.use_kl_in_reward=False \
     env.env_name=Appworld \
-    env.max_steps=20 \
+    env.max_steps=30 \
     env.rollout.n=$group_size \
     trainer.critic_warmup=0 \
     trainer.logger=['console','wandb'] \
@@ -91,7 +90,7 @@ python3 -m verl.trainer.main_ppo \
     trainer.experiment_name='qwen_2_5_1_5b_grpo_n5' \
     trainer.n_gpus_per_node=2 \
     trainer.nnodes=1 \
-    trainer.save_freq=-1 \
+    trainer.save_freq=10 \
     trainer.test_freq=10 \
     trainer.total_epochs=200 \
-    trainer.val_before_train=True $@
+    trainer.val_before_train=False $@
