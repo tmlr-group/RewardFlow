@@ -320,7 +320,14 @@ def compute_response_mask(data: DataProto):
     return attention_mask[:, -response_length:]
 
 
-def compute_advantage(data: DataProto, adv_estimator, gamma=1.0, lam=1.0, num_repeat=1, multi_turn=False, norm_adv_by_std_in_grpo=True, step_advantage_w=1.0, gigpo_mode="mean_std_norm", gigpo_enable_similarity=False, gigpo_similarity_thresh=0.95, **kwargs):
+def compute_advantage(data: DataProto, adv_estimator, gamma=1.0, lam=1.0, num_repeat=1,
+                      multi_turn=False, norm_adv_by_std_in_grpo=True,
+                      gigpo_step_advantage_w=1.0, gigpo_mode="mean_std_norm",
+                      gigpo_enable_similarity=False, gigpo_similarity_thresh=0.95,
+                      rewardflow_episode_advantage_w=1.0, rewardflow_step_advantage_w=1.0,
+                      prm_grpo_episode_advantage_w=1.0, prm_grpo_step_advantage_w=1.0,
+                      prm_grpo_mode="mean_norm", prm_grpo_enable_similarity=False,
+                      prm_grpo_similarity_thresh=0.95, **kwargs):
     """Compute advantage estimates for policy optimization.
 
     This function computes advantage estimates using various estimators like GAE, GRPO, REINFORCE++, etc.
@@ -429,11 +436,41 @@ def compute_advantage(data: DataProto, adv_estimator, gamma=1.0, lam=1.0, num_re
             anchor_obs=data.non_tensor_batch['anchor_obs'],
             index=data.non_tensor_batch['uid'],
             traj_index=data.non_tensor_batch['traj_uid'],
-            step_advantage_w=step_advantage_w,
+            step_advantage_w=gigpo_step_advantage_w,
             mode=gigpo_mode,
             enable_similarity=gigpo_enable_similarity,
             similarity_thresh=gigpo_similarity_thresh,
             )
+        data.batch['advantages'] = advantages
+        data.batch['returns'] = returns
+    elif adv_estimator == AdvantageEstimator.RewardFlow:
+        anchor_obs = data.non_tensor_batch['anchor_obs']
+        advantages, returns = core_rewardflow.compute_rewardflow_outcome_advantage(
+            token_level_rewards=data.batch['token_level_rewards'],
+            step_rewards=data.batch['step_rewards'],
+            response_mask=data.batch['response_mask'],
+            anchor_obs=anchor_obs,
+            index=data.non_tensor_batch['uid'],
+            traj_index=data.non_tensor_batch['traj_uid'],
+            episode_advantage_w=rewardflow_episode_advantage_w,
+            step_advantage_w=rewardflow_step_advantage_w,
+        )
+        data.batch['advantages'] = advantages
+        data.batch['returns'] = returns
+    elif adv_estimator == AdvantageEstimator.PrmGrpo:
+        advantages, returns = core_prm_grpo.compute_prm_grpo_advantage(
+            token_level_rewards=data.batch['token_level_rewards'],
+            step_rewards=data.batch['step_rewards'],
+            response_mask=data.batch['response_mask'],
+            anchor_obs=data.non_tensor_batch['anchor_obs'],
+            index=data.non_tensor_batch['uid'],
+            traj_index=data.non_tensor_batch['traj_uid'],
+            episode_advantage_w=prm_grpo_episode_advantage_w,
+            step_advantage_w=prm_grpo_step_advantage_w,
+            mode=prm_grpo_mode,
+            enable_similarity=prm_grpo_enable_similarity,
+            similarity_thresh=prm_grpo_similarity_thresh,
+        )
         data.batch['advantages'] = advantages
         data.batch['returns'] = returns
     else:
