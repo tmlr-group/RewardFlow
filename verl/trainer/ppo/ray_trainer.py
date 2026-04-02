@@ -61,6 +61,8 @@ from verl.utils.torch_functional import masked_mean
 from verl.utils.tracking import ValidationGenerationsLogger
 from verl.workers.rollout.async_server import AsyncLLMServerManager
 from gigpo import core_gigpo
+from rewardflow import core_rewardflow
+import prm_grpo.core_prm_grpo as core_prm_grpo
 
 from agent_system.multi_turn_rollout import TrajectoryCollector, adjust_batch
 
@@ -79,6 +81,7 @@ class Role(Enum):
     RefPolicy = 4
     RewardModel = 5
     ActorRolloutRef = 6
+    StepRewardModel = 7
 
 
 class AdvantageEstimator(str, Enum):
@@ -94,6 +97,8 @@ class AdvantageEstimator(str, Enum):
     RLOO = "rloo"
     GRPO_PASSK = "grpo_passk"
     GiGPO = 'gigpo'
+    RewardFlow = 'rewardflow'
+    PrmGrpo = 'prm_grpo'
 
 
 @dataclass
@@ -222,6 +227,80 @@ def apply_invalid_action_penalty(data: DataProto, invalid_action_penalty_coef=fl
     valid_action_ratio = np.mean(data.non_tensor_batch['is_action_valid'].astype(np.float32)).item()
     metrics = {'episode/valid_action_ratio': valid_action_ratio}
     return data, metrics
+
+def build_step_rm_contexts(data: DataProto, tokenizer, max_context_tokens: int) -> list:
+    """Decode per-step cumulative contexts from input_ids masked by attention_mask.
+
+    Per D-01 (full cumulative context) and D-02 (truncate to last N tokens).
+
+    Args:
+        data: DataProto batch with batch['input_ids'] (N, seq_len) and
+              batch['attention_mask'] (N, seq_len)
+        tokenizer: HuggingFace tokenizer for decoding
+        max_context_tokens: maximum number of tokens to keep (last N tokens, D-02)
+
+    Returns:
+        List[str] of length N — one decoded context string per batch item
+    """
+    input_ids = data.batch["input_ids"]       # (N, seq_len)
+    attention_mask = data.batch["attention_mask"]  # (N, seq_len)
+    contexts = []
+    for i in range(len(data)):
+        ids = input_ids[i]           # (seq_len,)
+        mask = attention_mask[i]     # (seq_len,)
+        valid_ids = ids[mask.bool()]          # strip padding (variable length)
+        truncated = valid_ids[-max_context_tokens:]   # last N tokens (D-02)
+        ctx = tokenizer.decode(truncated.tolist(), skip_special_tokens=True)
+        contexts.append(ctx)
+    return contexts
+
+
+def apply_step_rm_scores(data: DataProto, step_rm_wg, config, tokenizer) -> tuple:
+    """Apply step reward model scores to batch.batch['step_rewards'].
+
+    Additive injection following GiGPO/RewardFlow pattern (D-04, D-05).
+    Matches apply_invalid_action_penalty signature: (DataProto, ...) -> (DataProto, dict).
+
+    Args:
+        data: DataProto batch from gather_rollout_data()
+        step_rm_wg: RayWorkerGroup wrapping StepRewardModelWorker
+        config: full trainer config (reads config.step_rm.coef, config.step_rm.max_context_tokens)
+        tokenizer: trainer tokenizer for batch_decode
+
+    Returns:
+        (data, metrics_dict) where metrics_dict contains rm/score_mean, rm/score_std,
+        rm/parse_failure_rate.
+    """
+    max_context_tokens = OmegaConf.select(config, "step_rm.max_context_tokens", default=2048)
+    coef = OmegaConf.select(config, "step_rm.coef", default=0.1)
+
+    # Build per-step context strings (TRAI-02, D-01, D-02)
+    contexts = build_step_rm_contexts(data, tokenizer=tokenizer, max_context_tokens=max_context_tokens)
+
+    # Call worker (bare Ray call, no timeout — D-13; exceptions propagate — D-14)
+    # ONE_TO_ALL dispatch wraps results in a list (one entry per worker); unwrap index 0.
+    raw_scores, parse_failure_rate = step_rm_wg.score_states(contexts)[0]
+
+    # Ensure step_rewards tensor exists as 1D (bs,) — one scalar per trajectory,
+    # matching the shape expected by step_norm_reward in core_gigpo/core_prm_grpo.
+    batch_size = data.batch["responses"].shape[0]
+    device = data.batch["input_ids"].device
+    if "step_rewards" not in data.batch.keys():
+        data.batch["step_rewards"] = torch.zeros(batch_size, device=device)
+
+    step_rewards = data.batch["step_rewards"]
+
+    # Additive injection: one RM score per trajectory item (D-04, D-05)
+    for i in range(len(data)):
+        step_rewards[i] += coef * raw_scores[i]
+
+    metrics = {
+        "rm/score_mean": float(np.mean(raw_scores)),
+        "rm/score_std": float(np.std(raw_scores)),
+        "rm/parse_failure_rate": float(parse_failure_rate),
+    }
+    return data, metrics
+
 
 def compute_response_mask(data: DataProto):
     """Compute the attention mask for the response part of the sequence.
