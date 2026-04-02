@@ -25,6 +25,8 @@ from agent_system.multi_turn_rollout.utils import process_image, to_list_of_dict
 from agent_system.environments import EnvironmentManagerBase
 from typing import List, Dict
 from verl.protocol import pad_dataproto_to_divisor, unpad_dataproto
+from rewardflow.core_rewardflow import apply_rewardflow_propagation
+import time
 
 class TrajectoryCollector:
     def __init__(self, config, tokenizer: PreTrainedTokenizer, processor=None):
@@ -526,6 +528,13 @@ class TrajectoryCollector:
         assert len(total_batch_list) == len(totoal_tool_callings)
         
 
+        rewardflow_start_time = time.time()
+        if self.config.algorithm.adv_estimator == "rewardflow" and is_train:
+            total_batch_list = apply_rewardflow_propagation(total_batch_list, self.config, self.tokenizer, envs)
+        rewardflow_end_time = time.time()
+        print(f"rewardflow time: {rewardflow_end_time - rewardflow_start_time} seconds")
+        rewardflow_time = rewardflow_end_time - rewardflow_start_time
+
         # Create trajectory data
         gen_batch_output: DataProto = self.gather_rollout_data(
             total_batch_list=total_batch_list,
@@ -535,5 +544,5 @@ class TrajectoryCollector:
             traj_uid=total_traj_uid,
             tool_callings=totoal_tool_callings,
         )
-        
-        return gen_batch_output
+
+        return gen_batch_output, rewardflow_time
