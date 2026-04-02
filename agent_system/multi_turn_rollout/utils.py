@@ -20,6 +20,39 @@ from typing import List, Tuple, Dict
 import math
 from PIL import Image
 from verl import DataProto
+from difflib import SequenceMatcher
+
+
+def to_hashable(x):
+    if isinstance(x, (int, float, str, bool)):
+        return x
+    elif isinstance(x, (np.integer, np.floating)):
+        return x.item()
+    elif isinstance(x, np.ndarray):
+        return tuple(x.flatten())
+    elif isinstance(x, (list, tuple)):
+        return tuple(to_hashable(e) for e in x)
+    elif isinstance(x, dict):
+        return tuple(sorted((k, to_hashable(v)) for k, v in x.items()))
+    else:
+        raise TypeError(f"Unsupported type: {type(x)}")
+
+
+def are_similar(a: str, b: str, threshold: float = 0.95) -> bool:
+    """
+    Check whether two text observations are similar enough.
+
+    Args:
+        a, b (str): Input strings to compare.
+        threshold (float): Minimum similarity ratio.
+
+    Returns:
+        bool: True if similarity >= threshold.
+    """
+    if not isinstance(a, str) or not isinstance(b, str):
+        raise ValueError("Only text-based observations are supported for similarity-based GiGPO in this version.")
+    return SequenceMatcher(None, a, b).ratio() >= threshold
+
 
 def to_list_of_dict(batch: DataProto) -> list[dict]:
     tensors = batch.batch
