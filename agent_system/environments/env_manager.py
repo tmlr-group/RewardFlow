@@ -14,11 +14,12 @@
 # limitations under the License.
 
 from typing import List, Tuple, Dict, Union, Any
-from collections import defaultdict
+from collections import defaultdict, OrderedDict
 import torch
 import numpy as np
 from functools import partial
 import os
+import re
 from agent_system.environments.prompts import *
 from agent_system.environments.base import EnvironmentManagerBase, to_numpy
 from agent_system.memory import SimpleMemory, SearchMemory
@@ -124,11 +125,62 @@ class SearchEnvironmentManager(EnvironmentManagerBase):
                 info = total_infos[batch_idx][i]
                 won_value = float(info['won'])
                 success['success_rate'].append(won_value)
-                
+
                 data_source = info.get("data_source")
                 success[f"{data_source}_success_rate"].append(won_value)
                 return  # Exit after finding the first active mask
-            
+
+    def state_preprocess(self, total_batch_list, tokenizer):
+
+        raw_state_list = []
+        raw_action_list = []
+
+        for traj in total_batch_list:
+            # Initialize state and action sequences for each trajectory
+            state_seq = [{
+                "state": traj[0]['anchor_obs'],
+                "reward": 0,
+                "active_masks": traj[0]['active_masks']
+            }]
+            action_seq = []
+
+            for j in range(1, len(traj)):
+                # If current step's active_masks is False, trajectory ends
+                if not traj[j]['active_masks']:
+                    # If not the last step (success), add the last valid state and action
+                    state_seq.append({
+                        "state": traj[j]['anchor_obs'],
+                        "reward": traj[j-1]['rewards'],
+                        "active_masks": traj[j-1]['active_masks']
+                    })
+                    raw_response = tokenizer.decode(traj[j-1]['responses'])
+                    action, valid = self.projection_f([raw_response])
+                    action_seq.append(str(action[0]))
+                    break
+
+                # Normal progression, reward comes from previous step
+                state_seq.append({
+                    "state": traj[j]['anchor_obs'],
+                    "reward": traj[j-1]['rewards'],
+                    "active_masks": traj[j-1]['active_masks']
+                })
+                raw_response = tokenizer.decode(traj[j-1]['responses'])
+                action, valid = self.projection_f([raw_response])
+                action_seq.append(str(action[0]))
+
+            raw_state_list.append(state_seq)
+            raw_action_list.append(action_seq)
+
+        return raw_state_list, raw_action_list
+
+    def clean_trajectory(self, trajectory, idx_to_state):
+        cleaned_trajectory = []
+        for i in range(len(trajectory)):
+            cleaned_trajectory.append([])
+            for triple in trajectory[i]:
+                if triple[0] != triple[2]:
+                    cleaned_trajectory[i].append(triple)
+        return cleaned_trajectory
 
 class AlfWorldEnvironmentManager(EnvironmentManagerBase):
     def __init__(self, envs, projection_f, config):
@@ -235,11 +287,181 @@ class AlfWorldEnvironmentManager(EnvironmentManagerBase):
             "pick_cool_then_place_in_recep",
             "pick_clean_then_place_in_recep",
         ]
-        
+
         for task in tasks:
             if task in gamefile:
                 success[f"{task}_success_rate"].append(won_value)
                 break
+
+    def state_preprocess(self, total_batch_list, tokenizer):
+        if not hasattr(self, '_compiled_patterns'):
+            self._compiled_patterns = {
+                'cool': re.compile(r"You cool the (.*?) using"),
+                'heat': re.compile(r"You heat the (.*?) using"),
+                'clean': re.compile(r"You clean the (.*?) using"),
+                'object': re.compile(r"((?:[a-zA-Z]+ ?)+ \d+)"),
+                'a_prefix': re.compile(r"\ba ([a-zA-Z]+ ?\d+)")
+            }
+
+        patterns = self._compiled_patterns
+        success_state = "You Won!"
+
+        state_template = "{} {}"
+        object_state_template = "{} ({}ed)"
+
+        all_responses = []
+        response_positions = []
+        for i, traj in enumerate(total_batch_list):
+            for j in range(1, len(traj)):
+                if not traj[j]['active_masks']:
+                    all_responses.append(traj[j-1]['responses'])
+                    response_positions.append((i, j-1, True))  # (traj_idx, step_idx, is_final)
+                    break
+                all_responses.append(traj[j-1]['responses'])
+                response_positions.append((i, j-1, False))
+
+        if all_responses:
+            decoded_responses = tokenizer.batch_decode(all_responses)
+            actions, valids = self.projection_f(decoded_responses, self.envs.get_admissible_commands)
+        else:
+            decoded_responses = []
+            actions = []
+            valids = []
+
+        response_map = {}
+        for idx, (i, j, is_final) in enumerate(response_positions):
+            response_map[(i, j, is_final)] = str(actions[idx]) if idx < len(actions) else ""
+
+        raw_state_list = []
+        raw_action_list = []
+        total_state_list = []
+
+        response_idx = 0
+
+        for i, traj in enumerate(total_batch_list):
+            object_state_dict = {
+                "cool": set(),
+                "heat": set(),
+                "clean": set(),
+            }
+
+            initial_state = state_template.format(traj[0]['anchor_obs'], traj[0]['inventory_state'])
+            state_seq = [{
+                "state": initial_state,
+                "reward": 0,
+                "active_masks": traj[0]['active_masks']
+            }]
+
+            total_batch_list[i][0]['anchor_obs'] = initial_state
+            action_seq = []
+
+            for j in range(1, len(traj)):
+                if not traj[j]['active_masks']:
+                    state_seq.append({
+                        "state": success_state,
+                        "reward": traj[j-1]['rewards'],
+                        "active_masks": traj[j-1]['active_masks']
+                    })
+
+                    total_batch_list[i][j]['anchor_obs'] = success_state
+                    action_seq.append(response_map.get((i, j-1, True), ""))
+                    break
+
+                anchor_obs = traj[j]['anchor_obs']
+                current_obj = None
+                current_action = None
+
+                for action, pattern in [('cool', patterns['cool']), ('heat', patterns['heat']), ('clean', patterns['clean'])]:
+                    match = pattern.search(anchor_obs)
+                    if match:
+                        current_obj = match.group(1)
+                        current_action = action
+                        break
+
+                # update object state
+                if current_obj and current_action:
+                    # remove from other states
+                    for other_action in object_state_dict:
+                        if other_action != current_action:
+                            object_state_dict[other_action].discard(current_obj)
+                    object_state_dict[current_action].add(current_obj)
+
+                # process inventory state
+                inventory_state = traj[j]['inventory_state']
+
+                # optimize string processing: only replace when needed
+                if current_obj and current_action:
+                    # remove "a " prefix
+                    inventory_state_no_a = patterns['a_prefix'].sub(r"\1", inventory_state)
+                    objects = patterns['object'].findall(inventory_state_no_a)
+
+                    if objects:
+                        # use dictionary to optimize state matching
+                        obj_state_map = {}
+                        for action_key, obj_set in object_state_dict.items():
+                            for obj in obj_set:
+                                obj_state_map[obj] = action_key
+
+                        # build replace mapping
+                        replace_map = {}
+                        for obj in objects:
+                            if obj in obj_state_map:
+                                state = obj_state_map[obj]
+                                replace_map[obj] = object_state_template.format(obj, state)
+
+                        # execute replacement
+                        if replace_map:
+                            def obj_replace(match):
+                                return replace_map.get(match.group(0), match.group(0))
+                            inventory_state = patterns['object'].sub(obj_replace, inventory_state_no_a)
+
+                traj[j]['inventory_state'] = inventory_state
+                current_state = state_template.format(traj[j]['anchor_obs'], inventory_state)
+
+                state_seq.append({
+                    "state": current_state,
+                    "reward": traj[j-1]['rewards'],
+                    "active_masks": traj[j-1]['active_masks']
+                })
+                total_batch_list[i][j]['anchor_obs'] = current_state
+                action_seq.append(response_map.get((i, j-1, False), ""))
+
+            # convert set to list, ensure data structure consistency
+            total_state_list.append({k: list(v) for k, v in object_state_dict.items()})
+            raw_state_list.append(state_seq)
+            raw_action_list.append(action_seq)
+        print("end state_preprocess")
+        return raw_state_list, raw_action_list
+
+    def clean_trajectory(self, trajectory, idx_to_state):
+        # 1. inventory
+        # 2. look
+        # 3. examine
+        # 4. invalid action (next state is Nothing happens)
+        cleaned_trajectory = []
+        for i in range(len(trajectory)):
+            cleaned_trajectory.append([])
+            cur_from_state = None
+            j = 0
+            while j < len(trajectory[i]):
+                from_state, action, to_state, from_reward, to_reward = trajectory[i][j]
+                if action in ["inventory", "look"] or "examine" in action or "Nothing happens" in idx_to_state[to_state] or from_state == to_state:
+                    cur_from_state = from_state
+                    # find next valid action
+                    while j < len(trajectory[i]):
+                        from_state, action, to_state, from_reward, to_reward = trajectory[i][j]
+                        # check if current from_state (cur_from_state) and to_state are the same
+                        if action in ["inventory", "look"] or "examine" in action or "Nothing happens" in idx_to_state[to_state] or cur_from_state == to_state:
+                            j += 1
+                        else:
+                            cleaned_trajectory[i].append((cur_from_state, action, to_state, from_reward, to_reward))
+                            j += 1
+                            break
+                else:
+                    cleaned_trajectory[i].append((from_state, action, to_state, from_reward, to_reward))
+                    j += 1
+
+        return cleaned_trajectory
 
 
 class SokobanEnvironmentManager(EnvironmentManagerBase):
@@ -337,6 +559,58 @@ class SokobanEnvironmentManager(EnvironmentManagerBase):
             postprocess_text_obs.append(obs)
 
         return postprocess_text_obs
+
+    def state_preprocess(self, total_batch_list, tokenizer):
+
+        raw_state_list = []
+        raw_action_list = []
+
+        for traj in total_batch_list:
+            # Initialize state and action sequences for each trajectory
+            state_seq = [{
+                "state": traj[0]['anchor_obs'],
+                "reward": 0,
+                "active_masks": traj[0]['active_masks']
+            }]
+            action_seq = []
+
+            for j in range(1, len(traj)):
+                # If current step's active_masks is False, trajectory ends
+                if not traj[j]['active_masks']:
+                    # If not the last step (success), add the last valid state and action
+                    state_seq.append({
+                        "state": traj[j]['anchor_obs'],
+                        "reward": traj[j-1]['rewards'],
+                        "active_masks": traj[j-1]['active_masks']
+                    })
+                    raw_response = tokenizer.decode(traj[j-1]['responses'])
+                    action, valid = self.projection_f([raw_response])
+                    action_seq.append(str(action[0]))
+                    break
+
+                # Normal progression, reward comes from previous step
+                state_seq.append({
+                    "state": traj[j]['anchor_obs'],
+                    "reward": traj[j-1]['rewards'],
+                    "active_masks": traj[j-1]['active_masks']
+                })
+                raw_response = tokenizer.decode(traj[j-1]['responses'])
+                action, valid = self.projection_f([raw_response])
+                action_seq.append(str(action[0]))
+
+            raw_state_list.append(state_seq)
+            raw_action_list.append(action_seq)
+
+        return raw_state_list, raw_action_list
+
+    def clean_trajectory(self, trajectory, idx_to_state):
+        cleaned_trajectory = []
+        for i in range(len(trajectory)):
+            cleaned_trajectory.append([])
+            for triple in trajectory[i]:
+                if triple[0] != triple[2]:
+                    cleaned_trajectory[i].append(triple)
+        return cleaned_trajectory
 
 
 class GymCardEnvironmentManager(EnvironmentManagerBase):
@@ -515,6 +789,95 @@ class WebshopEnvironmentManager(EnvironmentManagerBase):
                 success['success_rate'].append(won_value)
                 success['webshop_task_score (not success_rate)'].append(score_value)
                 return
+
+    def state_preprocess(self, total_batch_list, tokenizer):
+        def extract_actions(action):
+            pattern = r"click\[(.*)\]"
+
+            match = re.search(pattern, action)
+            if match:
+                return match.group(1)
+            return action
+
+        # attributes_manager needs to be fixed order, ensure no redundant state
+        raw_state_list = []
+        raw_action_list = []
+
+        for traj in total_batch_list:
+            # Initialize state and action sequences for each trajectory
+            state_seq = [{
+                "state": traj[0]['anchor_obs'],
+                "reward": 0,
+                "active_masks": traj[0]['active_masks']
+            }]
+            action_seq = []
+
+            # use ordered dict to store attributes in fixed order
+            attributes_manager = OrderedDict()
+            for j in range(1, len(traj)):
+                # If current step's active_masks is False, trajectory ends
+                if not traj[j]['active_masks']:
+                    # If not the last step (success), add the last valid state and action
+                    state_seq.append({
+                        "state": traj[j]['anchor_obs'],
+                        "reward": traj[j-1]['rewards'],
+                        "active_masks": traj[j-1]['active_masks']
+                    })
+                    raw_response = tokenizer.decode(traj[j-1]['responses'])
+                    action, valid = self.projection_f([raw_response])
+                    action_seq.append(str(action[0]))
+                    break
+
+                state = traj[j]['anchor_obs']
+                raw_response = tokenizer.decode(traj[j-1]['responses'])
+                action, valid = self.projection_f([raw_response])
+                extracted_action = extract_actions(action[0])
+                info = traj[j-1]['infos']
+                action_space = traj[j-1]['infos']["available_actions"]['clickables']
+
+                # modify goods_attributes_manager
+                if info["available_actions"]['has_search_bar']:
+                    # search page & completion page: clear attributes_manager
+                    attributes_manager.clear()
+                elif "buy now" not in action_space:
+                    # recall page: clear attributes_manager
+                    attributes_manager.clear()
+                elif "buy now" in action_space:
+                    # product detail page: add selected attributes to goods_attributes_manager
+                    attributes_list = [a for a in action_space if a not in ['back to search', '< prev', 'description', 'features', 'reviews', 'buy now']]
+                    if extracted_action in attributes_list:
+                        if extracted_action not in attributes_manager:
+                            attributes_manager[extracted_action] = None
+
+                if len(attributes_manager) > 0:
+                    # fixed order, avoid redundant state
+                    clicked_description = f" clicked attributes: [{', '.join(attributes_manager.keys())}]"
+                else:
+                    clicked_description = ""
+
+                # Normal progression, reward comes from previous step
+                state_seq.append({
+                    "state": traj[j]['anchor_obs'] + clicked_description,
+                    "reward": traj[j-1]['rewards'],
+                    "active_masks": traj[j-1]['active_masks']
+                })
+
+                action_seq.append(str(action[0]))
+
+            raw_state_list.append(state_seq)
+            raw_action_list.append(action_seq)
+
+        print("end webshop state_preprocess")
+        return raw_state_list, raw_action_list
+
+    def clean_trajectory(self, trajectory, idx_to_state):
+        cleaned_trajectory = []
+        for i in range(len(trajectory)):
+            cleaned_trajectory.append([])
+            for triple in trajectory[i]:
+                if triple[0] != triple[2]:
+                    cleaned_trajectory[i].append(triple)
+        return cleaned_trajectory
 
 class AppWorldEnvironmentManager(EnvironmentManagerBase):
     def __init__(self, envs, projection_f, config):
