@@ -231,6 +231,20 @@ custom_reward_function:
   path: null
   name: compute_score
 
+step_rm:
+  enable: False
+  model:
+    path: ~/models/Qwen2.5-7B-Instruct
+  model_type: generative    # "generative" (causal LM + text parsing) or "scalar" (sequence classification)
+  prompt_template: prometheus_absolute_v1
+  coef: 0.1
+  max_new_tokens: 20
+  batch_size: 32
+  ema_alpha: 0.1
+  n_gpus_per_node: 1
+  max_context_tokens: 2048
+  use_chat_template: False
+
 algorithm:
   gamma: 1.0
   lam: 1.0
@@ -252,6 +266,21 @@ algorithm:
     mode: "mean_norm" # "mean_norm" or "mean_std_norm"
     enable_similarity: False # whether to use similarity-based anchor state grouping in GiGPO (supported for text-only tasks)
     similarity_thresh: 0.95 # similarity threshold for GiGPO (0.0, 1.0)
+  rewardflow:
+    episode_advantage_w: 1.0
+    step_advantage_w: 1.0
+    difference: True
+    propagate: decay   # decay or pagerank
+    alpha: 0.35
+    max_iter: 1000
+    enable_similarity: False
+    similarity_thresh: 0.95
+  prm_grpo:
+    episode_advantage_w: 1.0
+    step_advantage_w: 1.0
+    mode: "mean_norm"
+    enable_similarity: False
+    similarity_thresh: 0.95
   filter_groups: # DAPO from https://arxiv.org/abs/2503.14476
     enable: False
     max_num_gen_batches: 10
