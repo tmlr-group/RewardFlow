@@ -183,3 +183,108 @@ def filter_group_data(batch_list : List[Dict],
 
     return batch_list, episode_rewards, episode_lengths, success, traj_uid, tool_callings
 
+
+def extract_unique_states(state_list, use_similarity=False, similarity_threshold=0.95):
+
+    if not use_similarity:
+        unique_state_list = []
+        # Use a set for efficient checking of unique states
+        unique_state_hashes = set()
+
+        for traj in state_list:
+            for step in traj:
+                state_arr = step['state']
+                state_hash = to_hashable(state_arr)
+                if state_hash not in unique_state_hashes:
+                    unique_state_list.append(state_arr)
+                    unique_state_hashes.add(state_hash)
+
+        # Map unique states to indices
+        state_to_idx = {to_hashable(state): i for i, state in enumerate(unique_state_list)}
+        idx_to_state = {i: state for i, state in enumerate(unique_state_list)}
+        return unique_state_list, state_to_idx, idx_to_state
+
+    else:
+        clusters = []
+
+        all_states = []
+        for traj in state_list:
+            for step in traj:
+                all_states.append(step['state'])
+
+        for state_arr in all_states:
+            if not clusters:
+                clusters.append([state_arr])
+                continue
+
+            found_cluster = False
+            for cluster in clusters:
+                # Check similarity with the representative of the cluster (the first element)
+                if are_similar(state_arr, cluster[0], similarity_threshold):
+                    cluster.append(state_arr)
+                    found_cluster = True
+                    break
+
+            # If not found cluster, create a new one
+            if not found_cluster:
+                clusters.append([state_arr])
+
+        unique_state_list = clusters
+
+        # Map states to cluster indices
+        state_to_idx = {}
+        for i, cluster in enumerate(clusters):
+            for state in cluster:
+                state_hash = to_hashable(state)
+                state_to_idx[state_hash] = i
+
+        # Reverse mapping from index to cluster
+        idx_to_state = {i: cluster for i, cluster in enumerate(clusters)}
+
+        return unique_state_list, state_to_idx, idx_to_state
+
+
+def build_trajectory(state_list, action_list, state_to_idx):
+    """
+    Generate trajectory (list of triplets): (src_idx, action_label, dst_idx, src_reward, dst_reward)
+    """
+    trajectory = []
+    for i in range(len(state_list)):
+        trajectory.append([])
+        for j in range(len(state_list[i]) - 1):
+            src_state = state_list[i][j]['state']
+            dst_state = state_list[i][j + 1]['state']
+            src_idx = state_to_idx[to_hashable(src_state)]
+            dst_idx = state_to_idx[to_hashable(dst_state)]
+            action_label = action_list[i][j]
+            src_reward = state_list[i][j]['reward']
+            dst_reward = state_list[i][j + 1]['reward']
+            trajectory[i].append((src_idx, action_label, dst_idx, src_reward, dst_reward))
+    return trajectory
+
+
+def unique_trajectory(trajectory):
+    unique_traj = []
+    for i in range(len(trajectory)):
+        unique_traj.append([])
+        for item in trajectory[i]:
+            if item not in unique_traj[i]:
+                unique_traj[i].append(item)
+    flat_unique_trajectory = [item for sublist in unique_traj for item in sublist]
+    return flat_unique_trajectory
+
+
+def get_personalization(flat_unique_trajectory):
+    reward_dict = {}
+    for (src, action, dst, src_reward, dst_reward) in flat_unique_trajectory:
+        reward_dict[src] = max(reward_dict.get(src, 0), src_reward)
+        reward_dict[dst] = max(reward_dict.get(dst, 0), dst_reward)
+
+    # Clamp negatives (nx.pagerank requires non-negative personalization)
+    reward_dict = {k: max(v, 0) for k, v in reward_dict.items()}
+
+    # All-zero means no success state — fall back to uniform (None)
+    if sum(reward_dict.values()) == 0:
+        return None
+    return reward_dict
+
