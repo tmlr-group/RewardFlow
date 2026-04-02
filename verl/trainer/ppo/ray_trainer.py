@@ -865,7 +865,7 @@ class RayPPOTrainer:
             # test_output_gen_batch = unpad_dataproto(test_output_gen_batch_padded, pad_size=pad_size)
 
             ################ agent-environment loop ###############
-            test_output_gen_batch = self.traj_collector.multi_turn_loop(
+            test_output_gen_batch, _ = self.traj_collector.multi_turn_loop(
                                                     gen_batch=test_gen_batch,
                                                     actor_rollout_wg=self.actor_rollout_wg,
                                                     envs=self.val_envs,
@@ -1210,7 +1210,7 @@ class RayPPOTrainer:
                         #     self.async_rollout_manager.sleep()
 
                         ################ agent-environment loop ###############
-                        gen_batch_output = self.traj_collector.multi_turn_loop(
+                        gen_batch_output, rewardflow_time = self.traj_collector.multi_turn_loop(
                                                                 gen_batch=gen_batch,
                                                                 actor_rollout_wg=self.actor_rollout_wg,
                                                                 envs=self.envs,
@@ -1245,7 +1245,18 @@ class RayPPOTrainer:
                             gamma=self.config.algorithm.gamma
                         )
                         batch.batch['step_rewards'] = step_rewards_tensor
-                    
+
+                    if self.config.algorithm.adv_estimator == AdvantageEstimator.RewardFlow:
+                        step_rewards_tensor = core_rewardflow.compute_step_returns(batch=batch)
+                        batch.batch['step_rewards'] = step_rewards_tensor
+
+                    if self.config.algorithm.adv_estimator == AdvantageEstimator.PrmGrpo:
+                        if not self.config.step_rm.enable:
+                            raise ValueError(
+                                "adv_estimator=prm_grpo requires step_rm.enable=True. "
+                                "PRM scores from apply_step_rm_scores are mandatory for this mode."
+                            )
+
                     batch = adjust_batch(self.config, batch)
 
                     batch.batch["response_mask"] = compute_response_mask(batch)
@@ -1268,6 +1279,15 @@ class RayPPOTrainer:
                             future_reward = compute_reward_async.remote(batch, self.config, self.tokenizer)
                         else:
                             reward_tensor, reward_extra_infos_dict = compute_reward(batch, self.reward_fn)
+
+                    if self.use_step_rm:
+                        batch, step_rm_metrics = apply_step_rm_scores(
+                            batch,
+                            self.step_rm_wg,
+                            self.config,
+                            self.tokenizer,
+                        )
+                        metrics.update(step_rm_metrics)
 
                     # recompute old_log_probs
                     with _timer("old_log_prob", timing_raw):
@@ -1360,10 +1380,17 @@ class RayPPOTrainer:
                             use_pf_ppo=self.config.algorithm.use_pf_ppo,
                             pf_ppo_reweight_method=self.config.algorithm.pf_ppo.reweight_method,
                             pf_ppo_weight_pow=self.config.algorithm.pf_ppo.weight_pow,
-                            step_advantage_w=self.config.algorithm.gigpo.step_advantage_w,
+                            gigpo_step_advantage_w=self.config.algorithm.gigpo.step_advantage_w,
                             gigpo_mode=self.config.algorithm.gigpo.mode,
                             gigpo_enable_similarity= self.config.algorithm.gigpo.enable_similarity,
                             gigpo_similarity_thresh=self.config.algorithm.gigpo.similarity_thresh,
+                            rewardflow_episode_advantage_w=self.config.algorithm.rewardflow.episode_advantage_w,
+                            rewardflow_step_advantage_w=self.config.algorithm.rewardflow.step_advantage_w,
+                            prm_grpo_episode_advantage_w=self.config.algorithm.prm_grpo.episode_advantage_w,
+                            prm_grpo_step_advantage_w=self.config.algorithm.prm_grpo.step_advantage_w,
+                            prm_grpo_mode=self.config.algorithm.prm_grpo.mode,
+                            prm_grpo_enable_similarity=self.config.algorithm.prm_grpo.enable_similarity,
+                            prm_grpo_similarity_thresh=self.config.algorithm.prm_grpo.similarity_thresh,
                         )
 
                     # update critic
