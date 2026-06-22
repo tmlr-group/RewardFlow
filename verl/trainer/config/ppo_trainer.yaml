@@ -236,6 +236,7 @@ step_rm:
   model:
     path: ~/models/Qwen2.5-7B-Instruct
   model_type: generative    # "generative" (causal LM + text parsing) or "scalar" (sequence classification)
+  model_type: generative    # "generative" (causal LM + text parsing) or "scalar" (sequence classification)
   prompt_template: prometheus_absolute_v1
   coef: 0.1
   max_new_tokens: 20
@@ -244,6 +245,9 @@ step_rm:
   n_gpus_per_node: 1
   max_context_tokens: 2048
   use_chat_template: False
+  n_gpus_per_node: 1        # GPU count for dedicated step_rm_pool (D-10, D-17)
+  max_context_tokens: 2048  # Truncation limit for RM context strings (D-02, D-17)
+  use_chat_template: False  # Apply chat template before tokenizing (required for ArmoRM-style scalar models)
 
 algorithm:
   gamma: 1.0
