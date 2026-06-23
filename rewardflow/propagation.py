@@ -61,3 +61,53 @@ def propagate_reward_pagerank(flat_unique_trajectory, alpha=0.9, personalization
     else:
         pagerank_dict = {k: 10.0 for k in pagerank_dict}
     return G, pagerank_dict
+
+
+def propagate_reward_bfs_ppr(flat_unique_trajectory, gamma=0.95, alpha=0.9,
+                             lam=1.0, personalization=None, max_iter=500):
+    """
+    Hybrid propagation: V(node) = gamma**d(node) + lam * PPR(node)   (D-01..D-05)
+      d(node) = multi-source REVERSE-BFS shortest distance from node to the nearest
+                positive-reward terminal node. Unreachable -> BFS term = 0.0 (d=inf).
+      PPR     = personalized PageRank, [0,10]-normalized, reused from
+                propagate_reward_pagerank (single source of truth - do not reimplement).
+    Returns (G, value_dict) matching the decay/pagerank contract.
+    NOTE: returns NODE VALUES only; adjacent differencing is done downstream in
+    apply_rewardflow_propagation (D-04). Never name a local 'lambda' (use lam).
+    """
+    G = nx.DiGraph()
+    for (src, action, dst, src_reward, dst_reward) in flat_unique_trajectory:
+        G.add_edge(src, dst, action=action, label=action)
+
+    if G.number_of_nodes() == 0:
+        return G, {}
+
+    # Positive-reward terminal nodes = reverse-BFS sources (mirror get_personalization reduction)
+    reward_dict = {}
+    for (src, action, dst, src_reward, dst_reward) in flat_unique_trajectory:
+        reward_dict[src] = max(reward_dict.get(src, 0), src_reward)
+        reward_dict[dst] = max(reward_dict.get(dst, 0), dst_reward)
+    sources = [n for n, r in reward_dict.items() if r > 0]
+
+    # Multi-source reverse-BFS distance: hops from each node FORWARD to nearest success node
+    # == distance from a success node BACKWARD along reversed edges.
+    # networkx 3.6.1: use multi_source_dijkstra_path_length (unweighted -> BFS hop count);
+    # nx.multi_source_shortest_path_length does NOT exist in 3.6.1.
+    if sources:
+        Grev = G.reverse(copy=False)
+        dist = nx.multi_source_dijkstra_path_length(Grev, sources)  # {node: hops}; unreachable absent
+    else:
+        dist = {}
+
+    # PPR component - reuse existing function (guarantees identical [0,10] normalization)
+    _, ppr = propagate_reward_pagerank(
+        flat_unique_trajectory, alpha=alpha,
+        personalization=personalization, max_iter=max_iter,
+    )
+
+    value_dict = {}
+    for node in G.nodes:
+        d = dist.get(node)                       # None if unreachable to any success node
+        bfs_term = (gamma ** d) if d is not None else 0.0
+        value_dict[node] = bfs_term + lam * ppr.get(node, 0.0)
+    return G, value_dict
