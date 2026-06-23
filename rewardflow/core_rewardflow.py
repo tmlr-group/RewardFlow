@@ -316,7 +316,8 @@ def apply_rewardflow_propagation(total_batch_list,
     )
     from rewardflow.propagation import (
         propagate_reward_decay,
-        propagate_reward_pagerank
+        propagate_reward_pagerank,
+        propagate_reward_bfs_ppr
     )
 
 
@@ -376,6 +377,17 @@ def apply_rewardflow_propagation(total_batch_list,
             alpha=config.algorithm.rewardflow.get("alpha", 0.9),
             max_iter=_max_iter,
             personalization=personalization
+            )
+        elif _propagate_mode == "bfs_ppr":
+            personalization = get_personalization(flat_unique_trajectory)
+            _lambda = config.algorithm.rewardflow.get("lambda", 1.0)
+            G_propagate, value_dict = propagate_reward_bfs_ppr(
+                flat_unique_trajectory,
+                gamma=config.algorithm.gamma,
+                alpha=config.algorithm.rewardflow.get("alpha", 0.9),
+                lam=_lambda,
+                personalization=personalization,
+                max_iter=_max_iter,
             )
         else:
             raise ValueError(f"Unknown propagate mode: {config.algorithm.rewardflow.get('propagate', 'decay')}")
