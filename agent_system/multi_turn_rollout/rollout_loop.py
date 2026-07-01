@@ -392,6 +392,7 @@ class TrajectoryCollector:
             assert len(rewards) == batch_size, f"env should return rewards for all environments, got {len(rewards)} rewards for {batch_size} environments"
             batch.non_tensor_batch['rewards'] = torch_to_numpy(rewards, is_object=True)
             batch.non_tensor_batch['active_masks'] = torch_to_numpy(active_masks, is_object=True)
+            batch.non_tensor_batch['infos'] = infos
             
             # Update episode lengths for active environments
             batch_list: list[dict] = to_list_of_dict(batch)
@@ -531,6 +532,10 @@ class TrajectoryCollector:
         assert len(total_batch_list) == len(total_traj_uid)
         assert len(total_batch_list) == len(totoal_tool_callings)
         
+        # import pickle
+        # with open("/path/to/saves/total_batch_list_webshop.pkl", "wb") as f:
+        #     pickle.dump(total_batch_list, f)
+        # raise Exception("Stop here")
 
         rewardflow_start_time = time.time()
         if self.config.algorithm.adv_estimator == "rewardflow" and is_train:
