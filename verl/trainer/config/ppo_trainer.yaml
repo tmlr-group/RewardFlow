@@ -267,12 +267,20 @@ algorithm:
     enable_similarity: False # whether to use similarity-based anchor state grouping in GiGPO (supported for text-only tasks)
     similarity_thresh: 0.95 # similarity threshold for GiGPO (0.0, 1.0)
   rewardflow:
+    # The episode coefficient is fixed at 1.0 in the RewardFlow formula.
+    # episode_advantage_w is retained for historical config compatibility.
     episode_advantage_w: 1.0
+    # scores = episode_advantages + step_advantage_w * step_advantages
     step_advantage_w: 1.0
     difference: True
-    propagate: decay   # decay, pagerank, or bfs_ppr
-    alpha: 0.35
-    lambda: 1.0        # fusion weight for bfs_ppr mode: V = gamma^d + lambda * PPR
+    propagate: decay   # decay, pagerank, or dcppr
+    alpha: 0.3
+    state_preprocess: True
+    clean_trajectory: True
+    propagate_mode: max # max or mean
+    # Compatibility-only: non-default values fail fast because bfs_ppr was removed.
+    lambda: 1.0
+    # Iteration cap used by decay, pagerank, and dcppr.
     max_iter: 1000
     enable_similarity: False
     similarity_thresh: 0.95

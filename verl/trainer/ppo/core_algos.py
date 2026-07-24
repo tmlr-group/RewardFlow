@@ -411,10 +411,21 @@ def agg_loss(loss_mat: torch.Tensor, loss_mask: torch.Tensor, loss_agg_mode: str
         loss = verl_F.masked_mean(loss_mat, loss_mask)
     elif loss_agg_mode == "seq-mean-token-sum":
         seq_losses = torch.sum(loss_mat * loss_mask, dim=-1)  # token-sum
-        loss = torch.mean(seq_losses)  # seq-mean
+        valid_sequences = torch.sum(loss_mask, dim=-1) > 0
+        loss = (
+            torch.mean(seq_losses[valid_sequences])
+            if torch.any(valid_sequences)
+            else seq_losses.sum() * 0.0
+        )
     elif loss_agg_mode == "seq-mean-token-mean":
-        seq_losses = torch.sum(loss_mat * loss_mask, dim=-1) / torch.sum(loss_mask, dim=-1)  # token-mean
-        loss = torch.mean(seq_losses)  # seq-mean
+        token_counts = torch.sum(loss_mask, dim=-1)
+        valid_sequences = token_counts > 0
+        seq_losses = torch.sum(loss_mat * loss_mask, dim=-1) / token_counts.clamp_min(1)
+        loss = (
+            torch.mean(seq_losses[valid_sequences])
+            if torch.any(valid_sequences)
+            else seq_losses.sum() * 0.0
+        )
     elif loss_agg_mode == "seq-mean-token-sum-norm":
         seq_losses = torch.sum(loss_mat * loss_mask, dim=-1)
         loss = torch.sum(seq_losses) / loss_mask.shape[-1]  # The divisor
