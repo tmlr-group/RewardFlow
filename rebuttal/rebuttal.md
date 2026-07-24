@@ -4,6 +4,7 @@
 > Text marked **Internal drafting note** must be removed before submission.  
 > Each reviewer response must remain below 10,000 characters and contain no links or identifying information.  
 > Draft results are valid submission evidence. Exclude the recent misconfigured runs from all responses.
+> New figures or files cannot be uploaded during rebuttal; present new evidence as compact reviewer-specific tables or text.
 
 # Response to Reviewer JQtu (Score: 3, Confidence: 4)
 
@@ -52,7 +53,7 @@ Thank you for highlighting this central assumption. **RewardFlow uses a shared g
 **Optional rebuttal experiment.**
 
 - Controlled false-merge / false-split perturbation on one structured environment and, if feasible, DeepResearch.
-- Report task metric, node/edge count, reachable-state fraction, and dense-reward coverage.
+- Report task metric, node/edge count, reachable-state fraction, and dense-reward coverage in one compact table.
 - Use only if the result is verified by the experiment acceptance cutoff; otherwise answer with submission evidence and acknowledge the remaining limitation.
 
 ### W3 & Q4. Direct comparison with agentic PRM and step-level reward methods
@@ -100,6 +101,7 @@ Thank you for this important attribution question. **The submission separately v
 - Minimum useful arms: matched GiGPO with the same preprocessing/filtering; trajectory-only propagation; full cross-trajectory RewardFlow.
 - Add no-merge or graph-free shaping only if the first three arms are already stable.
 - Freeze seed, prompt split, decoding, interaction budget, training steps, and checkpoint-selection rule.
+- Deliver the verified arms as one compact matched-ablation table; do not plan a new rebuttal figure.
 
 ### Q3. Why shortest-hop distance, and what about success probability, transition frequency, or soft propagation?
 
@@ -184,7 +186,7 @@ Thank you for raising the scope question. **Our value-approximation statement is
 - Figure 11: time breakdown.
 - Remark 4.1 / Proposition 4.2: deterministic assumption.
 
-**Experiment plan.** Prefer diagnostic graph statistics or the shared merge/split analysis over a new open-ended benchmark, which is unlikely to finish within the rebuttal window.
+**Experiment plan.** Prefer a compact table of diagnostic graph statistics or the shared merge/split analysis over a new open-ended benchmark, which is unlikely to finish within the rebuttal window.
 
 Thank you again for the suggestions. If our responses resolve the concerns, we would be grateful if the reviewer would reconsider the evaluation.
 
@@ -244,4 +246,3 @@ Thank you for identifying the implementation and limitation details that should 
 - Section 4.1: unreachable-state convention.
 
 **Optional validation.** A deterministic all-failure/no-success test can support the explanation if already verified; it should not displace the main writing tasks.
-
