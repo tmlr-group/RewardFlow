@@ -182,6 +182,10 @@ def apply_kl_penalty(data: DataProto, kl_ctrl: core_algos.AdaptiveKLController, 
     else:
         attention_mask = data.batch["attention_mask"]
         response_mask = attention_mask[:, -response_length:]
+    if "is_batch_padding" in data.batch:
+        response_mask = response_mask * (
+            ~data.batch["is_batch_padding"]
+        ).unsqueeze(-1).to(response_mask.dtype)
 
     # compute kl between ref_policy and current policy
     # When apply_kl_penalty, algorithm.use_kl_in_reward=True, so the reference model has been enabled.
@@ -192,6 +196,8 @@ def apply_kl_penalty(data: DataProto, kl_ctrl: core_algos.AdaptiveKLController, 
     token_level_rewards = token_level_scores - beta * kld
 
     current_kl = masked_mean(kld, mask=response_mask, axis=-1)  # average over sequence
+    if "is_batch_padding" in data.batch:
+        current_kl = current_kl[~data.batch["is_batch_padding"]]
     current_kl = torch.mean(current_kl, dim=0).item()
 
     # according to https://github.com/huggingface/trl/blob/951ca1841f29114b969b57b26c7d3e80a39f75a0/trl/trainer/ppo_trainer.py#L837
@@ -206,7 +212,13 @@ def apply_invalid_action_penalty(data: DataProto, invalid_action_penalty_coef=fl
     reward_tensor = data.batch['token_level_scores']
     if 'step_rewards' in data.batch.keys():
         step_rewards = data.batch['step_rewards']
+    padding_rows = data.batch.get(
+        "is_batch_padding",
+        torch.zeros(len(data), dtype=torch.bool, device=reward_tensor.device),
+    )
     for i in range(len(data)):
+        if padding_rows[i]:
+            continue
         data_item = data[i]  # DataProtoItem
 
         prompt_ids = data_item.batch['prompts']
@@ -224,7 +236,10 @@ def apply_invalid_action_penalty(data: DataProto, invalid_action_penalty_coef=fl
         if 'step_rewards' in data.batch.keys():
             step_rewards[i] -= invalid_action_penalty_coef * action_invalids
     
-    valid_action_ratio = np.mean(data.non_tensor_batch['is_action_valid'].astype(np.float32)).item()
+    valid_rows = (~padding_rows).detach().cpu().numpy()
+    valid_action_ratio = np.mean(
+        data.non_tensor_batch['is_action_valid'].astype(np.float32)[valid_rows]
+    ).item()
     metrics = {'episode/valid_action_ratio': valid_action_ratio}
     return data, metrics
 
@@ -317,17 +332,21 @@ def compute_response_mask(data: DataProto):
     responses = data.batch["responses"]
     response_length = responses.size(1)
     attention_mask = data.batch["attention_mask"]
-    return attention_mask[:, -response_length:]
+    response_mask = attention_mask[:, -response_length:]
+    if "is_batch_padding" in data.batch:
+        response_mask = response_mask * (
+            ~data.batch["is_batch_padding"]
+        ).unsqueeze(-1).to(response_mask.dtype)
+    return response_mask
 
 
 def compute_advantage(data: DataProto, adv_estimator, gamma=1.0, lam=1.0, num_repeat=1,
                       multi_turn=False, norm_adv_by_std_in_grpo=True,
                       gigpo_step_advantage_w=1.0, gigpo_mode="mean_std_norm",
                       gigpo_enable_similarity=False, gigpo_similarity_thresh=0.95,
-                      rewardflow_episode_advantage_w=1.0, rewardflow_step_advantage_w=1.0,
                       prm_grpo_episode_advantage_w=1.0, prm_grpo_step_advantage_w=1.0,
                       prm_grpo_mode="mean_norm", prm_grpo_enable_similarity=False,
-                      prm_grpo_similarity_thresh=0.95, **kwargs):
+                      prm_grpo_similarity_thresh=0.95, config=None, **kwargs):
     """Compute advantage estimates for policy optimization.
 
     This function computes advantage estimates using various estimators like GAE, GRPO, REINFORCE++, etc.
@@ -452,8 +471,8 @@ def compute_advantage(data: DataProto, adv_estimator, gamma=1.0, lam=1.0, num_re
             anchor_obs=anchor_obs,
             index=data.non_tensor_batch['uid'],
             traj_index=data.non_tensor_batch['traj_uid'],
-            episode_advantage_w=rewardflow_episode_advantage_w,
-            step_advantage_w=rewardflow_step_advantage_w,
+            step_advantage_w=config.algorithm.rewardflow.step_advantage_w,
+            propagate=config.algorithm.rewardflow.propagate,
         )
         data.batch['advantages'] = advantages
         data.batch['returns'] = returns
@@ -1164,6 +1183,20 @@ class RayPPOTrainer:
             val_metrics = self._validate()
             assert val_metrics, f"{val_metrics=}"
             pprint(f"Initial validation metrics: {val_metrics}")
+            validation_metrics_output = self.config.trainer.get("validation_metrics_output", None)
+            if validation_metrics_output:
+                validation_metrics_output = os.path.abspath(os.path.expanduser(validation_metrics_output))
+                os.makedirs(os.path.dirname(validation_metrics_output), exist_ok=True)
+                serializable_metrics = {
+                    key: value.item() if isinstance(value, np.generic) else value
+                    for key, value in val_metrics.items()
+                }
+                temporary_output = f"{validation_metrics_output}.tmp.{os.getpid()}"
+                with open(temporary_output, "w", encoding="utf-8") as output_file:
+                    json.dump(serializable_metrics, output_file, indent=2, sort_keys=True)
+                    output_file.write("\n")
+                os.replace(temporary_output, validation_metrics_output)
+                print(f"Validation metrics saved to: {validation_metrics_output}")
             logger.log(data=val_metrics, step=self.global_steps)
             if self.config.trainer.get("val_only", False):
                 return
@@ -1384,13 +1417,12 @@ class RayPPOTrainer:
                             gigpo_mode=self.config.algorithm.gigpo.mode,
                             gigpo_enable_similarity= self.config.algorithm.gigpo.enable_similarity,
                             gigpo_similarity_thresh=self.config.algorithm.gigpo.similarity_thresh,
-                            rewardflow_episode_advantage_w=self.config.algorithm.rewardflow.episode_advantage_w,
-                            rewardflow_step_advantage_w=self.config.algorithm.rewardflow.step_advantage_w,
                             prm_grpo_episode_advantage_w=self.config.algorithm.prm_grpo.episode_advantage_w,
                             prm_grpo_step_advantage_w=self.config.algorithm.prm_grpo.step_advantage_w,
                             prm_grpo_mode=self.config.algorithm.prm_grpo.mode,
                             prm_grpo_enable_similarity=self.config.algorithm.prm_grpo.enable_similarity,
                             prm_grpo_similarity_thresh=self.config.algorithm.prm_grpo.similarity_thresh,
+                            config=self.config,
                         )
 
                     # update critic

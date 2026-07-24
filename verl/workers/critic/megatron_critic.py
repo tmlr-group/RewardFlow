@@ -135,6 +135,8 @@ class MegatronPPOCritic(BasePPOCritic):
 
     def make_minibatch_iterator(self, data: DataProto) -> Iterable[DataProto]:
         select_keys = ["input_ids", "responses", "attention_mask", "position_ids", "values", "returns"]
+        if "is_batch_padding" in data.batch:
+            select_keys.append("is_batch_padding")
         data = data.select(batch_keys=select_keys)
         return data.make_iterator(
             mini_batch_size=self.config.ppo_mini_batch_size,
@@ -184,6 +186,10 @@ class MegatronPPOCritic(BasePPOCritic):
             response_length = responses.size(1)
 
             response_mask = attention_mask[:, -response_length:]
+            if "is_batch_padding" in data:
+                response_mask = response_mask * (
+                    ~data["is_batch_padding"]
+                ).unsqueeze(-1).to(response_mask.dtype)
 
             cliprange_value = self.config.cliprange_value
 

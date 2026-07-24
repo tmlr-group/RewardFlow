@@ -99,29 +99,37 @@ def compute_data_metrics(batch: DataProto, use_critic: bool = True) -> Dict[str,
             - response_length/mean, max, min, clip_ratio: Statistics about response lengths
             - prompt_length/mean, max, min, clip_ratio: Statistics about prompt lengths
     """
-    sequence_score = batch.batch["token_level_scores"].sum(-1)
-    sequence_reward = batch.batch["token_level_rewards"].sum(-1)
+    valid_sequences = ~batch.batch.get(
+        "is_batch_padding",
+        torch.zeros(
+            len(batch),
+            dtype=torch.bool,
+            device=batch.batch["input_ids"].device,
+        ),
+    )
+    sequence_score = batch.batch["token_level_scores"].sum(-1)[valid_sequences]
+    sequence_reward = batch.batch["token_level_rewards"].sum(-1)[valid_sequences]
 
-    advantages = batch.batch["advantages"]
-    returns = batch.batch["returns"]
+    advantages = batch.batch["advantages"][valid_sequences]
+    returns = batch.batch["returns"][valid_sequences]
 
     max_response_length = batch.batch["responses"].shape[-1]
 
-    prompt_mask = batch.batch["attention_mask"][:, :-max_response_length].bool()
-    response_mask = batch.batch["attention_mask"][:, -max_response_length:].bool()
+    prompt_mask = batch.batch["attention_mask"][valid_sequences, :-max_response_length].bool()
+    response_mask = batch.batch["attention_mask"][valid_sequences, -max_response_length:].bool()
 
     max_prompt_length = prompt_mask.size(-1)
 
     response_info = _compute_response_info(batch)
-    prompt_length = response_info["prompt_length"]
-    response_length = response_info["response_length"]
+    prompt_length = response_info["prompt_length"][valid_sequences]
+    response_length = response_info["response_length"][valid_sequences]
 
     valid_adv = torch.masked_select(advantages, response_mask)
     valid_returns = torch.masked_select(returns, response_mask)
     unique_traj_uid, unique_idx = np.unique(batch.non_tensor_batch['traj_uid'], return_index=True)
 
     if use_critic:
-        values = batch.batch["values"]
+        values = batch.batch["values"][valid_sequences]
         valid_values = torch.masked_select(values, response_mask)
         return_diff_var = torch.var(valid_returns - valid_values)
         return_var = torch.var(valid_returns)

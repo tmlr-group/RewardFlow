@@ -93,9 +93,9 @@ def compute_rewardflow_outcome_advantage(token_level_rewards: torch.Tensor,
                                    index: np.array,
                                    traj_index: np.array,
                                    epsilon: float = 1e-6,
-                                   episode_advantage_w: float = 1.0,
                                    step_advantage_w: float = 1.0,
                                    mode: str = "mean_norm",
+                                   propagate: str = "decay",
                                    ):
 
     if mode == "mean_std_norm":
@@ -112,10 +112,13 @@ def compute_rewardflow_outcome_advantage(token_level_rewards: torch.Tensor,
     step_group_uids = build_step_group(anchor_obs, index)
 
     # Compute step-level group reward
-    step_advantages = step_norm_reward(step_rewards, response_mask, step_group_uids, epsilon, remove_std)
+    step_advantages = step_norm_reward(step_rewards, response_mask, step_group_uids, epsilon, remove_std, propagate)
 
-    scores = episode_advantage_w * episode_advantages + step_advantage_w * step_advantages
-    print(f"episode_advantage_w: {episode_advantage_w}, step_advantage_w: {step_advantage_w}")
+    scores = episode_advantages + step_advantage_w * step_advantages
+    print(
+        "use episode-level advantage + step-level advantage, "
+        f"step_advantage_w: {step_advantage_w}"
+    )
     return scores, scores
 
 
@@ -162,7 +165,10 @@ def episode_norm_reward(token_level_rewards: torch.Tensor,
     seen_pairs = set()
     with torch.no_grad():
         bsz = scores.shape[0]
+        valid_rows = response_mask.bool().any(dim=-1)
         for i in range(bsz):
+            if not valid_rows[i]:
+                continue
             if (index[i], traj_index[i]) in seen_pairs:
                 continue
             id2score[index[i]].append(scores[i])
@@ -179,6 +185,9 @@ def episode_norm_reward(token_level_rewards: torch.Tensor,
             else:
                 raise ValueError(f"no score in prompt index: {idx}")
         for i in range(bsz):
+            if not valid_rows[i]:
+                scores[i] = 0
+                continue
             if remove_std:
                 scores[i] = scores[i] - id2mean[index[i]]
             else:
@@ -242,6 +251,7 @@ def step_norm_reward(step_rewards: torch.Tensor,
                       index: np.array,
                       epsilon: float = 1e-6,
                       remove_std: bool = True,
+                      propagate: str = "decay",
                       ):
     """
     Compute step-level advantage using mean-std normalization for RewardFlow.
@@ -266,21 +276,36 @@ def step_norm_reward(step_rewards: torch.Tensor,
 
     with torch.no_grad():
         bsz = scores.shape[0]
+        valid_rows = response_mask.bool().any(dim=-1)
         for i in range(bsz):
+            if not valid_rows[i]:
+                continue
             id2score[index[i]].append(scores[i])
 
         for idx in id2score:
+            group_scores = torch.stack(id2score[idx])
             if len(id2score[idx]) == 1:
-                id2mean[idx] = torch.mean(torch.tensor(id2score[idx]))
-                id2std[idx] = torch.tensor(1.0)
+                # A singleton has no within-group comparison. Center it to zero
+                # and use a finite placeholder scale instead of unbiased std,
+                # whose zero degrees of freedom would produce NaN.
+                id2mean[idx] = group_scores.mean()
+                id2std[idx] = torch.ones(
+                    (), dtype=group_scores.dtype, device=group_scores.device
+                )
             elif len(id2score[idx]) > 1:
-                id2mean[idx] = torch.mean(torch.tensor(id2score[idx]))
-                id2std[idx] = torch.std(torch.tensor([id2score[idx]]))
+                if propagate in ("decay", "pagerank", "dcppr"):
+                    id2mean[idx] = group_scores.mean()
+                    id2std[idx] = group_scores.std()
+                else:
+                    raise ValueError(f"Unknown propagate mode: {propagate}")
             else:
                 print(f"id2score: {id2score}")
                 print(f"len(id2score[idx]): {len(id2score[idx])}")
                 raise ValueError(f"no score in prompt index: {idx}")
         for i in range(bsz):
+            if not valid_rows[i]:
+                scores[i] = 0
+                continue
             if remove_std:
                 scores[i] = scores[i] - id2mean[index[i]]
             else:
@@ -291,6 +316,150 @@ def step_norm_reward(step_rewards: torch.Tensor,
 
 def general_clean_trajectory(trajectory, idx_to_state):
     return trajectory
+
+
+def map_cleaned_transitions_to_original_steps(trajectory, cleaned_trajectory):
+    """Align each retained/rewired cleaned edge with its original action step.
+
+    Environment cleaners may remove a chain of no-op transitions and reconnect
+    the next valid action to the state before that chain. The cleaned edge keeps
+    the valid action and destination from the original transition, so a stable
+    forward scan can recover the originating step without relying on the
+    rewritten source state.
+    """
+    if len(trajectory) != len(cleaned_trajectory):
+        raise ValueError(
+            "clean_trajectory must preserve trajectory count: "
+            f"{len(trajectory)} != {len(cleaned_trajectory)}"
+        )
+
+    aligned_transitions = []
+    for trajectory_idx, (original, cleaned) in enumerate(
+        zip(trajectory, cleaned_trajectory)
+    ):
+        aligned = [None] * len(original)
+        search_start = 0
+        for cleaned_transition in cleaned:
+            matched_step = None
+            for step_idx in range(search_start, len(original)):
+                original_transition = original[step_idx]
+                if (
+                    original_transition[1] == cleaned_transition[1]
+                    and original_transition[2] == cleaned_transition[2]
+                    and original_transition[4] == cleaned_transition[4]
+                ):
+                    matched_step = step_idx
+                    break
+            if matched_step is None:
+                raise ValueError(
+                    "Unable to map cleaned transition back to an original step "
+                    f"for trajectory {trajectory_idx}: {cleaned_transition!r}"
+                )
+            aligned[matched_step] = cleaned_transition
+            search_start = matched_step + 1
+        aligned_transitions.append(aligned)
+    return aligned_transitions
+
+
+def group_trajectory_indices_by_uid(total_batch_list):
+    """Group trajectory indices by prompt UID, independent of batch ordering."""
+    grouped_indices = {}
+    for trajectory_idx, trajectory in enumerate(total_batch_list):
+        if not trajectory:
+            raise ValueError(
+                f"RewardFlow received an empty trajectory at index {trajectory_idx}"
+            )
+
+        uid = to_hashable(trajectory[0]["uid"])
+        for step_idx, step in enumerate(trajectory[1:], start=1):
+            if to_hashable(step["uid"]) != uid:
+                raise ValueError(
+                    "All steps in a RewardFlow trajectory must share one UID: "
+                    f"trajectory {trajectory_idx}, step {step_idx}"
+                )
+        grouped_indices.setdefault(uid, []).append(trajectory_idx)
+    return list(grouped_indices.values())
+
+
+def get_rewardflow_seed_reward(step, preprocessed_reward):
+    """Return the terminal-success reward used to seed graph propagation.
+
+    RewardFlow propagates terminal rewards from successful states. Environments
+    that expose ``info["won"]`` may also emit positive progress/shaped rewards;
+    those must remain available to the episode reward path without becoming
+    graph success seeds.
+    """
+    info = step.get("infos", {})
+    if "won" not in info:
+        # Backward-compatible contract for custom environments that expose only
+        # a sparse reward and no explicit success flag. Preserve any
+        # environment-specific reward alignment performed by state_preprocess.
+        return float(preprocessed_reward)
+    if not bool(info["won"]):
+        return 0.0
+    preprocessed_reward = float(preprocessed_reward)
+    action_reward = float(step["rewards"])
+    if preprocessed_reward > 0:
+        return preprocessed_reward
+    return action_reward if action_reward > 0 else 1.0
+
+
+def apply_terminal_success_seed_contract(raw_state_list, total_batch_list):
+    """Replace graph node rewards with explicit terminal-success seed rewards."""
+    if len(raw_state_list) != len(total_batch_list):
+        raise ValueError(
+            "State preprocessing must preserve trajectory count: "
+            f"{len(raw_state_list)} != {len(total_batch_list)}"
+        )
+
+    for trajectory_idx, (state_seq, trajectory) in enumerate(
+        zip(raw_state_list, total_batch_list)
+    ):
+        if not state_seq:
+            raise ValueError(
+                f"State preprocessing returned an empty trajectory at {trajectory_idx}"
+            )
+        if len(state_seq) - 1 > len(trajectory):
+            raise ValueError(
+                "State preprocessing produced more transitions than rollout rows: "
+                f"trajectory {trajectory_idx}"
+            )
+
+        state_seq[0]["reward"] = 0.0
+        for state_idx in range(1, len(state_seq)):
+            state_seq[state_idx]["reward"] = get_rewardflow_seed_reward(
+                trajectory[state_idx - 1],
+                state_seq[state_idx]["reward"],
+            )
+
+
+def validate_rewardflow_runtime_config(rewardflow_config):
+    """Validate compatibility fields and return the propagation iteration cap."""
+    episode_weight = float(rewardflow_config.get("episode_advantage_w", 1.0))
+    if not np.isclose(episode_weight, 1.0):
+        raise ValueError(
+            "RewardFlow fixes the episode advantage coefficient at 1.0; "
+            f"episode_advantage_w={episode_weight} is unsupported"
+        )
+
+    legacy_lambda = float(rewardflow_config.get("lambda", 1.0))
+    if not np.isclose(legacy_lambda, 1.0):
+        raise ValueError(
+            "rewardflow.lambda only applied to the removed bfs_ppr mode; "
+            f"lambda={legacy_lambda} is unsupported by decay/pagerank/dcppr"
+        )
+
+    max_iter = rewardflow_config.get("max_iter", 1000)
+    if (
+        isinstance(max_iter, bool)
+        or not isinstance(max_iter, (int, np.integer))
+        or max_iter <= 0
+    ):
+        raise ValueError(
+            f"rewardflow.max_iter must be a positive integer, got {max_iter!r}"
+        )
+    return int(max_iter)
+
 
 def apply_rewardflow_propagation(total_batch_list,
                                  config,
@@ -311,86 +480,101 @@ def apply_rewardflow_propagation(total_batch_list,
     from agent_system.multi_turn_rollout.utils import (
         extract_unique_states,
         build_trajectory,
-        get_personalization,
         unique_trajectory
     )
     from rewardflow.propagation import (
         propagate_reward_decay,
         propagate_reward_pagerank,
-        propagate_reward_bfs_ppr
+        propagate_reward_dcppr,
+        get_personalization,
+        find_nodes_from_success_trajectory,
     )
 
+    max_iter = validate_rewardflow_runtime_config(
+        config.algorithm.rewardflow
+    )
+    if config.algorithm.rewardflow.state_preprocess:
+        raw_state_list, raw_action_list = envs.state_preprocess(total_batch_list, tokenizer)
+    else:
+        raw_state_list, raw_action_list = envs.general_state_preprocess(total_batch_list, tokenizer)
+    apply_terminal_success_seed_contract(raw_state_list, total_batch_list)
 
-    raw_state_list, raw_action_list = envs.state_preprocess(total_batch_list, tokenizer)
-
-    # Group trajectories by UID
-    uid_list = []
-    for i in range(len(total_batch_list)):
-        for j in range(len(total_batch_list[0])):
-            uid_list.append(total_batch_list[i][j]['uid'])
-            break
-
-    # Find first and last indices for each group of identical elements
-    first_last_indices = []
-    if uid_list:
-        prev = uid_list[0]
-        start = 0
-        for idx in range(1, len(uid_list)):
-            if uid_list[idx] != prev:
-                first_last_indices.append((start, idx))
-                start = idx
-                prev = uid_list[idx]
-        first_last_indices.append((start, len(uid_list)))
+    trajectory_groups = group_trajectory_indices_by_uid(total_batch_list)
+    use_clean_trajectory = config.algorithm.rewardflow.get(
+        "clean_trajectory", True
+    )
+    use_difference_reward = config.algorithm.rewardflow.get("difference", True)
 
     # Process each group for reward propagation
     value_dict_list = []
     idx_to_state_list = []
     state_to_idx_list = []
     flat_unique_trajectory_list = []
-    for (start_idx, end_idx) in first_last_indices:
-        selected_state_list = raw_state_list[start_idx:end_idx]
-        selected_action_list = raw_action_list[start_idx:end_idx]
-        use_similarity = config.algorithm.rewardflow.get("enable_similarity", False)
-        similarity_threshold = config.algorithm.rewardflow.get("similarity_thresh", 0.95)
+    group_idx_by_trajectory = [None] * len(total_batch_list)
+    cleaned_transition_by_step = [None] * len(total_batch_list)
+    for group_idx, trajectory_indices in enumerate(trajectory_groups):
+        selected_state_list = [raw_state_list[idx] for idx in trajectory_indices]
+        selected_action_list = [raw_action_list[idx] for idx in trajectory_indices]
+        use_similarity = config.algorithm.rewardflow.get(
+            "enable_similarity", False
+        )
+        similarity_threshold = config.algorithm.rewardflow.get(
+            "similarity_thresh", 0.95
+        )
         _, state_to_idx, idx_to_state = extract_unique_states(
             selected_state_list,
             use_similarity=use_similarity,
             similarity_threshold=similarity_threshold,
         )
         trajectory = build_trajectory(selected_state_list, selected_action_list, state_to_idx)
-        cleaned_trajectory = envs.clean_trajectory(trajectory, idx_to_state)
+        if use_clean_trajectory:
+            cleaned_trajectory = envs.clean_trajectory(trajectory, idx_to_state)
+        else:
+            cleaned_trajectory = general_clean_trajectory(trajectory, idx_to_state)
+        aligned_transitions = map_cleaned_transitions_to_original_steps(
+            trajectory, cleaned_trajectory
+        )
+        for trajectory_idx, aligned in zip(
+            trajectory_indices, aligned_transitions
+        ):
+            group_idx_by_trajectory[trajectory_idx] = group_idx
+            cleaned_transition_by_step[trajectory_idx] = aligned
         flat_unique_trajectory = unique_trajectory(cleaned_trajectory)
         flat_unique_trajectory_list.append(flat_unique_trajectory)
 
-        _propagate_mode = config.algorithm.rewardflow.get("propagate", "decay")
-        _max_iter = config.algorithm.rewardflow.get("max_iter", 1000)
-        if _propagate_mode == "decay":
+        if config.algorithm.rewardflow.propagate == "decay":
             G_propagate, value_dict = propagate_reward_decay(
-            flat_unique_trajectory,
-            gamma=config.algorithm.gamma,
-            max_iter=_max_iter
-        )
-        elif _propagate_mode in ("pagerank", "pr"):
-            personalization = get_personalization(flat_unique_trajectory)
-            G_propagate, value_dict = propagate_reward_pagerank(
-            flat_unique_trajectory,
-            alpha=config.algorithm.rewardflow.get("alpha", 0.9),
-            max_iter=_max_iter,
-            personalization=personalization
-            )
-        elif _propagate_mode == "bfs_ppr":
-            personalization = get_personalization(flat_unique_trajectory)
-            _lambda = config.algorithm.rewardflow.get("lambda", 1.0)
-            G_propagate, value_dict = propagate_reward_bfs_ppr(
                 flat_unique_trajectory,
                 gamma=config.algorithm.gamma,
-                alpha=config.algorithm.rewardflow.get("alpha", 0.9),
-                lam=_lambda,
-                personalization=personalization,
-                max_iter=_max_iter,
+                max_iter=max_iter,
+                propagate_mode=config.algorithm.rewardflow.propagate_mode,
+            )
+        elif config.algorithm.rewardflow.propagate == "pagerank":
+            personalization = get_personalization(cleaned_trajectory)
+            if personalization is None:
+                G_propagate, value_dict = propagate_reward_decay(
+                    flat_unique_trajectory,
+                    gamma=config.algorithm.gamma,
+                    max_iter=max_iter,
+                    propagate_mode=config.algorithm.rewardflow.propagate_mode,
+                )
+            else:
+                G_propagate, value_dict = propagate_reward_pagerank(
+                    flat_unique_trajectory,
+                    alpha=config.algorithm.rewardflow.alpha,
+                    personalization=personalization,
+                    max_iter=max_iter,
+                )
+        elif config.algorithm.rewardflow.propagate == "dcppr":
+            G_propagate, value_dict = propagate_reward_dcppr(
+                flat_unique_trajectory,
+                succ_nodes=find_nodes_from_success_trajectory(cleaned_trajectory),
+                alpha=config.algorithm.rewardflow.alpha,
+                gamma=config.algorithm.gamma,
+                max_iter=max_iter,
             )
         else:
-            raise ValueError(f"Unknown propagate mode: {config.algorithm.rewardflow.get('propagate', 'decay')}")
+            raise ValueError(f"Unknown propagate method: {config.algorithm.rewardflow.propagate}")
 
         for idx in range(len(idx_to_state)):
             if idx not in value_dict:
@@ -402,7 +586,9 @@ def apply_rewardflow_propagation(total_batch_list,
     new_reward_list = []
     new_reward_abs_list = []
     for i in range(len(total_batch_list)):
-        batch_idx = i * len(state_to_idx_list) // len(total_batch_list)
+        batch_idx = group_idx_by_trajectory[i]
+        if batch_idx is None:
+            raise ValueError(f"Trajectory {i} was not assigned to a RewardFlow group")
         initial_state = to_hashable(total_batch_list[i][0]['anchor_obs'])
         new_reward = []
         new_reward_abs = []
@@ -420,14 +606,25 @@ def apply_rewardflow_propagation(total_batch_list,
             print(f"Available keys: {list(value_dict_list[batch_idx].keys())}")
             raise e
 
-        for j in range(len(total_batch_list[i])-1):
-            if not total_batch_list[i][j]['active_masks']:
-                break
-            cur_state = to_hashable(total_batch_list[i][j+1]['anchor_obs'])
-            state_idx = state_to_idx_list[batch_idx][cur_state]
-            cur_reward = value_dict_list[batch_idx][state_idx]
+        aligned_transitions = cleaned_transition_by_step[i]
+        for cleaned_transition in aligned_transitions:
+            if cleaned_transition is None:
+                # The action was removed by cleanup. In the cleaned MDP it does
+                # not change state, so both its potential difference and its
+                # absolute next-state value remain unchanged.
+                new_reward.append(
+                    0.0 if use_difference_reward else prev_reward
+                )
+                new_reward_abs.append(prev_reward)
+                continue
 
-            new_reward.append(cur_reward - prev_reward)
+            cleaned_from_state, _, cleaned_to_state, _, _ = cleaned_transition
+            from_reward = value_dict_list[batch_idx][cleaned_from_state]
+            cur_reward = value_dict_list[batch_idx][cleaned_to_state]
+            if use_difference_reward:
+                new_reward.append(cur_reward - from_reward)
+            else:
+                new_reward.append(cur_reward)
             new_reward_abs.append(cur_reward)
             prev_reward = cur_reward
         new_reward_abs_list.append(new_reward_abs)
@@ -443,4 +640,3 @@ def apply_rewardflow_propagation(total_batch_list,
                 total_batch_list[i][j]['step_rewards_abs'] = total_batch_list[i][j]['rewards']
     print("length of total_batch_list: ", len(total_batch_list))
     return total_batch_list
-
