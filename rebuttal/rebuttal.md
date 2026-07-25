@@ -193,36 +193,54 @@ topology-aware dense rewards. We agree that the formal presentation and scope sh
 
 ### W1. Self-contained notation and definitions
 
-The construction in Sections 4.1-4.2 is unchanged. To make each symbol self-contained, we separate the
-terminal outcome, graph-node potential, trajectory projection, shaped action reward, and two advantage
-terms as follows.
+We thank the reviewer for identifying this ambiguity. We will remove the overloaded notation in Sections
+4.1-4.2 and explicitly distinguish the terminal outcome, graph-node potential, trajectory-level projection,
+shaped action reward, and advantages. The revised notation is summarized below.
 
-Let \(r_i^{\mathrm{term}}\in\{0,1\}\) be the terminal outcome of trajectory \(i\);
-\(z=f(s)\) a canonical graph node; \(\mathcal Z_{\mathrm{succ}}\) the set of canonical successful
-terminal nodes; and \(d_G(z,\mathcal Z_{\mathrm{succ}})\) the shortest reverse-BFS distance to that
-set. Define the graph potential
+| Old symbol in submission | Revised symbol | Level | Definition |
+|---|---|---|---|
+| \(r^{(i)}\) | \(r_i^{\mathrm{term}}\in\{0,1\}\) | Trajectory | Terminal outcome of trajectory \(i\) |
+| \(\hat s=f(s)\) | \(\hat s_{i,t}=f(s_{i,t})\) | Graph node | Canonical node corresponding to the observed state \(s_{i,t}\) |
+| \(\mathcal S_{\mathrm{succ}}\) | \(\mathcal S_{\mathrm{succ}}\) | Graph | Set of observed successful terminal nodes |
+| \(d_G(s)\), \(d(\hat s)\) | \(d_G(\hat s,\mathcal S_{\mathrm{succ}})\) | Sampled graph | Shortest reverse-BFS distance from \(\hat s\) to an observed success node |
+| \(d^*(s)\) | \(d^*(s,\mathcal S_{\mathrm{succ}})\) | Full environment graph | Corresponding shortest distance in the full reachable graph, used only in the coverage analysis |
+| \(R(\hat s)\), \(R(s)\) | \(\Phi_G(\hat s)\) | Graph node | Propagated potential of node \(\hat s\) |
+| \(R(s):=R(\hat s)\) | \(\phi_{i,t}=\Phi_G(\hat s_{i,t})\) | Trajectory step | Graph potential projected back to step \(t\) of trajectory \(i\) |
+| \(\tilde r(s_t,a_t)\) | \(\tilde r_{i,t}=\phi_{i,t+1}-\phi_{i,t}\) | Action | Shaped reward for the action taken at step \(t\) |
+| \(A_{t,k}^{\mathrm{action}}(\hat s,a_t^{(i)})\) | \(A_{i,t}^{\mathrm{action}}\) | State-action group | Advantage computed among actions originating from the same canonical state |
+| \(A_{t,k}^{\mathrm{traj}}(\tau^{(i)})\) | \(A_i^{\mathrm{traj}}\) | Rollout group | Normalized terminal outcome of trajectory \(i\) |
+| \(A_{t,k}^{(i)}\) | \(A_{i,t,k}\) | Token | Combined advantage broadcast to token \(k\) |
+
+Using the revised notation, the graph potential is
+
 \[
-\Phi_G(z)=
+\Phi_G(\hat s)=
 \begin{cases}
-\gamma^{d_G(z,\mathcal Z_{\mathrm{succ}})}, & z\text{ reaches }\mathcal Z_{\mathrm{succ}},\\
+\gamma^{d_G(\hat s,\mathcal S_{\mathrm{succ}})}, &
+\hat s\text{ reaches }\mathcal S_{\mathrm{succ}},\\
 0, & \text{otherwise}.
 \end{cases}
 \]
-For a sampled trajectory, project the graph potential by direct lookup,
-\(\phi_{i,t}=\Phi_G(f(s_{i,t}))\). Its shaped action reward is
-\(r_{i,t}^{\mathrm{shape}}=\phi_{i,t+1}-\phi_{i,t}\).
 
-For all actions sampled from the same canonical state \(z\), RewardFlow normalizes
-\(r_{i,t}^{\mathrm{shape}}\) within that state group to obtain \(A_{i,t}^{\mathrm{action}}\). It separately
-normalizes \(r_i^{\mathrm{term}}\) within the rollout group to obtain
-\(A_i^{\mathrm{traj}}\), and broadcasts the combined turn-level advantage to its tokens:
+For a sampled trajectory, we project this potential by direct lookup,
+
+\[
+\phi_{i,t}=\Phi_G(f(s_{i,t})),
+\qquad
+\tilde r_{i,t}=\phi_{i,t+1}-\phi_{i,t}.
+\]
+
+For actions originating from the same canonical state, we compute action-level advantage within the
+identical-state group to obtain \(A_{i,t}^{\mathrm{action}}\). We separately normalize
+\(r_i^{\mathrm{term}}\) across the rollout group to obtain \(A_i^{\mathrm{traj}}\), and combine them as
+
 \[
 A_{i,t,k}=\alpha_{\mathrm{action}}A_{i,t}^{\mathrm{action}}
 +\alpha_{\mathrm{traj}}A_i^{\mathrm{traj}}.
 \]
-Unreachable nodes have \(\Phi_G=0\), and the singleton state-group convention is stated explicitly rather
-than hidden in a generic normalizer. We will replace the overloaded notation with these definitions and add
-tensor/group granularity in the revision. This is a clarity correction, not a change to the algorithm.
+
+We will use these non-overloaded definitions throughout the revision and explicitly distinguish graph-node,
+trajectory-step, state-group, rollout-group, and token-level quantities.
 
 ### W2. Dependence on normalization and noisy equivalence
 
