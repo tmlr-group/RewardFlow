@@ -13,32 +13,34 @@ of our approach. We address each concern below.
 
 ### W1 & Q1. Novelty relative to potential shaping, reward machines, and trajectory propagation
 
-We agree that the finite-difference shaping form is not itself new. **The main novelty of RewardFlow is the
-rollout-induced state-transition graph for LLM agentic RL:** it transforms a group of on-policy interaction
-trajectories into one unified graph by merging equivalent states across trajectories and consolidating their
-observed valid transitions. To our knowledge, RewardFlow is the first to introduce this cross-trajectory
-state-transition graph as a shared optimization object for augmenting existing LLM agentic RL algorithms.
+We agree with the reviewer's characterization: **the main contribution is the rollout-induced,
+cross-trajectory state-transition graph and the dense credit-assignment pipeline it enables, not the
+finite-difference shaping form itself.** RewardFlow merges equivalent states across an on-policy rollout
+group and unions their observed valid transitions into a shared graph. Terminal success is then propagated
+over this graph to define state potentials, whose consecutive differences provide action-level rewards for
+the existing group-based policy update. We do not claim potential differencing, shortest-path computation,
+or BFS individually as novel.
 
-Once this graph is available, RewardFlow provides a self-contained reward-estimation pipeline: terminal
-success is propagated backward over the graph, the resulting success-oriented topology defines state
-potentials, and consecutive potential differences yield dense action rewards for the existing group-based
-policy update. We view graph propagation, potential differencing, and advantage integration as the
-downstream logic that operationalizes the state-transition graph, rather than claiming that any one of these
-standard operations is independently novel.
+The key distinction from trajectory-level propagation is the unit over which credit is propagated.
+Trajectory-local methods propagate only along each sampled sequence. RewardFlow first connects trajectories
+through shared states; therefore, a success-reaching transition observed in one trajectory can inform the
+potential and action credit at a state also visited by other trajectories. The graph is rebuilt from each
+current rollout group and contains only observed transitions, rather than estimating unobserved environment
+dynamics.
 
-Classical PBRS begins with an expert-provided potential; reward machines and learned FSAs begin with
-predefined or learned symbolic reward abstractions. RewardFlow instead begins by constructing the
-cross-trajectory state-transition graph directly from current LLM-agent interactions and rebuilds it as the
-policy changes. Appendix F.1 already states that the shaping form is not the contribution, and Table 4
-compares the source of representation and structure across these paradigms. We will make the
-state-transition graph the primary novelty statement in the main text.
+Relative to the other two paradigms, PBRS specifies a general shaping form given a potential and is agnostic
+to how that potential is obtained; RewardFlow should therefore be viewed as an on-policy, graph-derived
+instantiation rather than a replacement for PBRS. Reward machines and learned FSAs encode reward-relevant
+progress in predefined or learned symbolic automata. RewardFlow instead derives its non-symbolic transition
+structure directly from current LLM-agent interactions, without a task-specific reward automaton or a
+separately trained structure model.
 
-The submission also gives direct motivation for cross-trajectory graph construction. Figure 3 shows that
-state visits substantially exceed unique states in every benchmark (107 vs. 23 in ALFWorld, 58 vs. 16 in
-WebShop, 89 vs. 5 in Sokoban, and 16 vs. 7 in DeepResearch), so aggregating the rollout group exposes
-shared routes and transitions across trajectories that independent propagation does not represent. Remark 3.1 further specifies that the
-induced graph contains only transitions actually observed in the current rollout group and expands with
-coverage; RewardFlow does not hallucinate a global environment model.
+The submission provides empirical motivation for this cross-trajectory construction. Figure 3 reports
+107/23, 58/16, 89/5, and 16/7 total/unique state visits on ALFWorld, WebShop, Sokoban, and DeepResearch,
+respectively, showing substantial repeated structure across sampled trajectories. Appendix F.1 already
+acknowledges that the shaping form predates RewardFlow, and Table 4 compares the source and representation
+of shaping structure. We will move this precise contribution boundary to the abstract, introduction, and
+method overview.
 
 ### W2, Q2 & Q6. State equivalence, representation errors, and transfer to a new domain
 
