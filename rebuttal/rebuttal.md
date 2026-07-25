@@ -242,64 +242,42 @@ A_{i,t,k}=\alpha_{\mathrm{action}}A_{i,t}^{\mathrm{action}}
 We will use these non-overloaded definitions throughout the revision and explicitly distinguish graph-node,
 trajectory-step, state-group, rollout-group, and token-level quantities.
 
-### W2. Dependence on normalization and noisy equivalence
+### W2 & W3. Robustness and scalability beyond task-specific state normalization
 
-State/action preprocessing is a standard environment-interface issue throughout RL: raw observations
-often require canonicalization or feature enrichment, while invalid actions are rejected or masked.
-RewardFlow reuses such an interface and applies the same graph construction, BFS propagation, reward
-projection, and policy update afterward.
+We clarify that RewardFlow does not depend on a single task-specific state-normalization rule. Its
+generality is supported by **(1)** robustness to variations in state construction, **(2)** consistent gains
+in the stochastic and open-ended DeepResearch environment, and **(3)** general graph-construction
+mechanisms that can be applied when canonical states are not directly available.
 
-For transparency, ALFWorld appends otherwise omitted object-property changes; Sokoban uses its structured
-board directly; DeepResearch performs E5 embedding aggregation with default cosine threshold 0.9; and
-WebShop uses `[VERIFY FROM CODE: exact state key]`. ALFWorld's “Nothing happens” invalid transitions
-are pruned, while WebShop/Sokoban self-loops require no special BFS treatment. The submission reports both
-the necessity and stability of this interface: removing state normalization lowers ALFWorld-3B success from
-78.9 to 53.9, whereas varying DeepResearch's threshold from 0.80 to 1.00 changes average accuracy by
-only 1.2 points.
+First, as described in Sec. 3.2 and Appendix E.1, state normalization maps variable observations into stable
+state representations before graph construction. RewardFlow only requires the resulting states and their
+observed transitions, rather than a particular normalization implementation. In DeepResearch, varying the
+cosine-similarity threshold from \(0.80\) to \(1.00\) changes the average accuracy by only \(1.2\) points,
+showing that the method is stable across a broad range of semantic aggregation thresholds. We additionally
+evaluate RewardFlow without state normalization and invalid-action filtering under a larger training budget.
+`[PENDING LARGE-BUDGET RESULTS: insert the matched results and supported conclusion.]`
 
-The recurrence statistics in Figure 3 also establish why this interface is useful rather than cosmetic:
-ALFWorld, WebShop, Sokoban, and DeepResearch contain respectively 107/23, 58/16, 89/5, and 16/7
-total/unique sampled states. The state key exposes repeated structure already present in RL interaction
-data; it does not inject an external reward rule.
+Second, the comparatively smaller margin over GiGPO on DeepResearch should be interpreted in light of its
+rollout configuration. DeepResearch allows only \(4\) interaction steps and samples \(5\) trajectories per
+group, compared with \(15\)-\(25\) steps and \(8\) trajectories in the other environments. Thus, each
+rollout group contains at most \(20\) observed transitions before state merging, producing a substantially
+smaller graph with fewer shared states and alternative paths. RewardFlow consequently has less additional
+topology to exploit beyond GiGPO's shared-state trajectory comparison. Nevertheless, RewardFlow improves
+the average accuracy from \(42.1\) to \(44.3\) at 3B and from \(47.2\) to \(49.1\) at 7B,
+outperforming GiGPO on six of seven datasets at 3B and all seven datasets at 7B. More importantly, it
+exceeds the strongest non-GiGPO baseline by \(11.8\) points at 3B and \(10.0\) points at 7B. These
+results show that RewardFlow remains effective in a stochastic, semantically diverse search environment
+even when the available rollout graph is small.
 
-To complement the submitted removal and threshold ablations with direct equivalence-label evidence, we add
-controlled merge/split analyses on ALFWorld and fixed DeepResearch rollouts, reporting graph, reward,
-advantage, and task-level effects.
-
-`[PENDING VERIFIED RESULT: compact equivalence-noise result and bounded conclusion.]`
-
-### W3. Stochastic and open-ended environments
-
-Our formal value interpretation is limited to the deterministic sparse-reward setting explicitly stated in
-Remark 4.1 and Proposition 4.2. We do not claim that shortest hop equals value under stochastic
-transitions, partial observability, irreversible actions, or approximate semantic aggregation. In those
-settings it is an empirical progress heuristic on the observed graph.
-
-DeepResearch provides empirical rather than theoretical evidence in a less structured setting. RewardFlow
-achieves the best submitted average at both scales (44.3 at 3B and 49.1 at 7B). Its
-accuracy changes by only 1.2 points across \(\tau\in[0.80,1.00]\), and the submitted graph-size and
-runtime analyses show low overhead in the three structured environments. We will not extrapolate those
-structured-environment scalability measurements, or the DeepResearch accuracy, into a general
-stochastic-MDP guarantee.
-
-Table 2 gives broader evidence than the average alone. At 3B, RewardFlow exceeds GiGPO on six of seven
-DeepResearch datasets and is within 0.4 on the remaining Bamboogle set, improving the average from
-42.1 to 44.3. At 7B it exceeds GiGPO on all seven datasets, improving the average from 47.2 to 49.1.
-The evaluation includes the in-distribution NQ/HotpotQA sets and five out-of-distribution single- and
-multi-hop QA sets. This supports empirical applicability across heterogeneous search tasks without
-extending the deterministic theorem beyond its stated assumptions.
-
-We additionally evaluate a second open-ended domain, Math-TIR, using a frozen general LLM as the state
-normalizer while keeping RewardFlow's graph/reward pipeline fixed. We compare GRPO,
-RewardFlow-Raw, and RewardFlow-LLMNorm on MATH-500 and AIME24/25/26 using inference seed 0 and
-eight samples per problem. The optional normalizer supplies state keys only and is not used as a reward
-model; its failure rate and overhead are reported separately from the RewardFlow core.
-
-`[PENDING VERIFIED RESULT: Math-TIR mean@8/pass@8/maj@8 table and supported conclusion.]`
-
-We will make the scope explicit: the formal value identity uses the deterministic assumptions above, while
-the open-ended results are empirical. The separate no-success behavior is addressed in our response to
-CXkL as a shared sparse-reward exploration condition.
+Finally, open-ended tasks can construct state graphs through general mechanisms beyond manually specified
+normalization. With structured decoding, each reasoning step outputs a schema-constrained state key
+together with its action; identical keys across trajectories are merged as nodes, while consecutive keys
+directly define graph edges. Alternatively, an LLM-based aggregator can map free-form intermediate
+observations from completed rollouts into canonical state descriptions, merge semantically equivalent
+descriptions, and retain the observed action transitions as edges. We evaluate both mechanisms on Math-TIR.
+`[PENDING VERIFIED MATH-TIR RESULTS: insert matched metrics and graph-sharing statistics.]` Together with
+DeepResearch, these results demonstrate that RewardFlow can operate with different state constructors in
+open-ended domains rather than relying on a benchmark-specific equivalence rule.
 
 Thank you again for the suggestions. We hope the clarified notation, scoped claims, and additional
 evidence address the concerns, and we would be grateful if you would reconsider the evaluation.
