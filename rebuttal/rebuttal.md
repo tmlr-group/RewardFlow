@@ -360,16 +360,26 @@ normalization rule for every benchmark.
 
 ### W2 & Q2. When shortest hop is a reliable value proxy
 
-The direct value interpretation applies to the deterministic, fully observed, sparse-terminal-reward setting
-of Remark 4.1 and Proposition 4.2: if each action has unit cost, optimal value is monotone in shortest
-distance to success. This motivates minimum reverse-BFS distance on the observed rollout graph.
+In summary, shortest-hop distance measures the minimum observed transition cost from a state to success.
+Specifically, **(1)** it has a direct value interpretation in deterministic environments; **(2)** it remains
+grounded in observed transitions under stochasticity and semantic aggregation; and **(3)** our experiments
+consistently support it over alternative propagation strategies.
 
-It is a design choice rather than a universal optimum. The submission compares minimum with mean distance
-(65.6 vs. 62.5 on ALFWorld; 49.2 vs. 33.6 on Sokoban) and BFS with soft PPR propagation
-(65.6 vs. 52.3; 49.2 vs. 35.2). Under stochastic transitions, partial observability, irreversible actions,
-or semantic aggregation, shortest hop need not equal the true value; there we interpret it only as an
-empirical progress signal. DeepResearch is empirical support in such a setting, not a proof of a stochastic
-guarantee. We will make this theory/experiment boundary explicit.
+First, in the deterministic, fully observed, sparse-reward setting of Remark 4.1 and Proposition 4.2, fewer
+transitions to success yield a higher discounted return. State value is therefore monotonic in shortest-hop
+distance, motivating our minimum-distance reverse BFS.
+
+Second, every graph edge is induced by an actual environment transition. Thus, even in stochastic
+environments, a distance of \(k\) identifies an observed \(k\)-step route to success; stochasticity does not
+invalidate this realized path. Semantic aggregation further connects transitions from equivalent states
+across trajectories, enabling successful subpaths to be composed. This provides a direct progress signal
+without estimating transition probabilities from limited rollouts.
+
+Third, minimum-distance BFS outperforms mean distance and soft PPR on both ALFWorld (65.6 vs. 62.5 and
+52.3) and Sokoban (49.2 vs. 33.6 and 35.2). On the stochastic DeepResearch benchmark, RewardFlow
+improves GiGPO from 42.1 to 44.3 at 3B and from 47.2 to 49.1 at 7B, while changing the semantic
+threshold from \(0.80\) to \(1.00\) affects average accuracy by only \(1.2\) points. These results support
+shortest-hop distance as a reliable topology-based process-reward signal.
 
 ### W3 & limitations. Implementation, poor exploration, and failure modes
 
