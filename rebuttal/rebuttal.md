@@ -148,57 +148,26 @@ directly from the state graph induced by current rollouts. These results show th
 stronger process supervision with lower reward-estimation overhead. We will add these experiments and a
 direct discussion of SPA-RL, iStar, AgentPRM, and Web-Shepherd in the revision.
 
-### W4 & Q5. Alignment with GiGPO and component attribution
+### W4 & Q5. Component attribution and alignment with GiGPO
 
-GiGPO and RewardFlow already share cross-trajectory repeated-state grouping, step-level relative
-advantages, and their combination with trajectory advantages. RewardFlow retains this structure but
-replaces the sparse step-group return with a score from a rollout transition graph, reverse distance
-propagation, and potential differences.
+We clarify component attribution through two complementary sets of controls: **(1)** the submitted
+ablations study advantage composition, state normalization, invalid-transition filtering, distance
+aggregation, and propagation algorithms (Tables 6, 10, 11, and 13); and **(2)** we conduct a matched GiGPO
+experiment using the same state and action preprocessing as RewardFlow while retaining GiGPO's original
+reward estimator and policy update.
 
-| Component | GiGPO | RewardFlow |
-|---|---:|---:|
-| Cross-trajectory repeated-state grouping | Yes | Yes |
-| Step- and trajectory-level advantage combination | Yes | Yes |
-| RewardFlow-matched normalization/filtering | No (original GiGPO interface) | Yes |
-| Global transition graph and reverse propagation | No | Yes |
-| Step-group score | Discounted sparse return | Graph-potential difference |
-
-Existing ablations cover step/trajectory weights (Table 6), preprocessing (Table 11), min/mean distance
-(Table 10), BFS/PPR (Table 13), and protocol-matched GiGPO (Table 14). We additionally run GiGPO with
-RewardFlow's state key and invalid-step filtering while leaving its estimator unchanged.
-
-The existing evidence spans multiple components and environments:
-
-| Submitted evidence | Compared object | Result |
-|---|---|---|
-| Table 6 | trajectory only / action only / combined advantage | 59.4 / 7.0 / 78.9 on ALFWorld-3B |
-| Table 11 | no normalization / no pruning / full | 53.9 / 60.2 / 78.9 on ALFWorld-3B |
-| Table 10 | mean / minimum distance | 62.5 / 65.6 ALFWorld; 33.6 / 49.2 Sokoban |
-| Table 13 | PPR / BFS | 52.3 / 65.6 ALFWorld; 35.2 / 49.2 Sokoban |
-
-Table 14 further evaluates GiGPO and RewardFlow under the same enlarged training protocol:
-74.2/76.8 on ALFWorld-1.5B, 75.2/82.8 on ALFWorld-3B, 78.4/81.8 on Sokoban-3B, and
-60.2/66.9 on WebShop-1.5B (GiGPO/RewardFlow). These comparisons show that the gain is not confined
-to one environment or one propagation hyperparameter, while the new matched-preprocessing arm addresses
-the specific remaining confound identified by the reviewer.
-
-The advantage also persists beyond the main training horizon. Table 9 continues the same Sokoban
-checkpoints from 100 to 200 steps: GiGPO improves from 21.9 to 33.6, whereas RewardFlow improves from
-49.2 to 70.3. This rules out an explanation based solely on early stopping, although it does not replace the
-component controls above.
-
-| Method | RewardFlow-matched normalization/filtering | Graph-derived step score | ALFWorld-3B |
+| Method | Matched state/action preprocessing | Graph-derived step score | ALFWorld-3B |
 |---|---:|---:|---:|
 | GiGPO | No | No | 75.2 ± 1.6 |
 | GiGPO + matched preprocessing | Yes | No | `[PENDING]` |
 | RewardFlow | Yes | Yes | 82.8 ± 0.7 |
 
-`[PENDING VERIFIED INTERPRETATION: GiGPO -> matched preprocessing is the observed combined effect of normalization/filtering; matched preprocessing -> RewardFlow is the residual difference associated with the complete graph-based estimator.]`
-
-This isolates preprocessing from the complete graph estimator, not graph construction, BFS, and path
-composition from one another. The submitted min/mean-distance and BFS/PPR ablations already test
-propagation choices within the estimator; the new matched-preprocessing arm targets the remaining
-well-defined confound without changing GiGPO's estimator.
+The submitted ablations examine the contributions of the main design components, while the matched GiGPO
+control specifically separates preprocessing from reward estimation. The change from GiGPO to matched
+GiGPO measures the contribution of state and action preprocessing, whereas the remaining difference between
+matched GiGPO and RewardFlow measures the contribution of replacing GiGPO's trajectory-local step score
+with RewardFlow's topology-based estimator. `[PENDING: insert the numerical decomposition.]` We will add
+this matched comparison and clarify the component attribution in the revision.
 
 ### Q3. Why shortest-hop distance?
 
