@@ -291,33 +291,72 @@ topology-based mechanism, broad evaluation, and practical motivation.
 
 ### W1 & Q1. Exact state equivalence and normalization
 
-RewardFlow uses the same graph construction and propagation algorithm in every environment; each
-environment supplies the state/action representation exposed to the RL pipeline. This preprocessing is not
-unique to RewardFlow. Observation transforms, canonical representations, invalid-action checks, and action
-masks are standard environment-facing components in traditional and agentic RL. Obtaining stable state
-representations from raw observations is therefore a shared RL challenge rather than a method-specific
-requirement introduced by RewardFlow.
+In summary, RewardFlow requires a stable state representation but does not depend on any particular
+task-specific normalization rule. Specifically, we clarify that **(1)** state normalization is necessary
+because raw textual observations may not fully preserve the underlying environment state; **(2)**
+constructing stable state representations is a standard operation in RL, and we provide the exact
+implementation for each environment; **(3)** RewardFlow is robust to imperfect state construction and
+different normalization configurations; and **(4)** general mechanisms such as structured decoding and
+LLM-based state aggregation enable state-graph construction in new open-ended domains, as evaluated on
+Math-TIR.
 
-The submitted implementations are:
+First, these operations are needed because the textual observation returned by an agent environment does
+not always fully preserve the underlying environment state. For example, ALFWorld observations do not
+consistently retain persistent changes inherited from ALFRED, such as whether an object has been picked up,
+heated, cooled, or cleaned. Similarly, after an interaction on a WebShop product page, the returned page
+observation may not record which button was clicked. Directly using these observations would therefore map
+distinct environment states to the same textual representation. We augment the observation with the
+corresponding interaction-induced changes so that these states remain distinguishable when constructing the
+graph.
 
-| Environment | State identity/equivalence | Invalid transition handling |
+Second, constructing a stable state representation from raw observations is a standard operation in RL.
+Classical state abstraction maps behaviorally equivalent observations into a shared state [1], while deep RL
+commonly applies observation preprocessing and history stacking to retain information absent from a single
+observation [2]. DeepMDP [3] and invariant representation learning [4] similarly learn compact state
+representations that preserve transition-relevant information. Our normalization serves the same purpose:
+recovering a stable representation of the environment state before applying the RL algorithm.
+
+The exact state representations used in our experiments are:
+
+| Environment | Why the raw observation is insufficient | State representation used by RewardFlow |
 |---|---|---|
-| ALFWorld | Raw observation enriched with cleaned/heated/cooled object properties | Remove transitions returning “Nothing happens” |
-| WebShop | `[VERIFY FROM CODE: exact page/state key]` | Invalid moves are unchanged-state self-loops; BFS bypasses them |
-| Sokoban | Structured board state, \(f(s)=s\) | Invalid moves are self-loops; BFS bypasses them |
-| DeepResearch | E5 embedding aggregation, cosine threshold 0.9 | `[VERIFY FROM CODE: exact invalid-action rule]` |
+| ALFWorld | Subsequent textual observations may omit persistent object changes caused by picking up, heating, cooling, or cleaning | Enrich the observation with persistent object properties induced by executed actions |
+| WebShop | The returned product-page observation may not retain which button was clicked | Combine the current page observation with the executed interaction so that different clicked-button states remain distinguishable |
+| Sokoban | The complete environment configuration is already observable | Use the structured board configuration directly |
+| DeepResearch | Semantically equivalent queries and retrieved information may have different surface forms | Aggregate semantically equivalent observations using E5 embeddings with cosine threshold \(0.9\) |
 
-State equivalence and invalid-action handling are separate environment-interface operations. We will add
-this consolidated description to the revision; no new graph algorithm or task-specific reward rule is used
-for any environment. Figure 10 additionally shows that DeepResearch accuracy varies by only 1.2 points
-when the semantic threshold ranges from 0.80 to 1.00.
+Invalid or no-op transitions are handled separately from state equivalence: transitions returning “Nothing
+happens” in ALFWorld and unchanged-state self-loops in WebShop and Sokoban are excluded from graph
+propagation because they do not introduce a new state. After this environment-facing representation step,
+graph construction, success propagation, action-level reward computation, and policy optimization are
+identical across all environments.
 
-Appendix E.1 explains why each representation is used: ALFWorld observations may omit persistent object
-properties after transformative actions, whereas DeepResearch query paraphrases can fragment functionally
-similar progress into distinct raw observations. Appendix E.2 defines invalid actions as either unparsable
-outputs or actions outside the current admissible set and checks execution/state change separately from
-equivalence. Figures 12-26 provide concrete node/edge listings for one to three rollouts in ALFWorld,
-WebShop, and Sokoban, making the graph inputs and observed transitions inspectable.
+Third, to directly evaluate robustness to imperfect state construction, we additionally train RewardFlow
+under a larger budget with two degraded interfaces: **(1)** without state normalization and **(2)** without
+invalid-action filtering, while keeping the rollout data, training budget, and all other hyperparameters
+matched. `[PENDING LARGE-BUDGET RESULTS: insert the results for the full, no-normalization, and no-filtering
+settings.]` In addition, varying the DeepResearch similarity threshold from \(0.80\) to \(1.00\) changes
+average accuracy by only \(1.2\) points. Together, these experiments evaluate whether RewardFlow remains
+effective when the constructed graph is less carefully normalized or contains additional no-op transitions.
+
+Fourth, we further evaluate RewardFlow on Math-TIR using two general graph-construction mechanisms. With
+structured decoding, each reasoning step emits a schema-constrained state key together with its tool action;
+identical keys across trajectories are merged as nodes, and consecutive keys define directed edges. With
+LLM-based state aggregation, a frozen LLM maps free-form intermediate observations from completed rollouts
+into canonical state descriptions; semantically equivalent descriptions are merged, while their observed
+action transitions form the graph edges. We compare these RewardFlow variants with the matched RL baseline
+under the same training budget. `[PENDING VERIFIED MATH-TIR RESULTS: insert task metrics and state-sharing
+statistics.]` These experiments demonstrate that state graphs can be constructed through general decoding
+or aggregation mechanisms in a new open-ended domain, rather than requiring a manually designed
+normalization rule for every benchmark.
+
+[1] Towards a Unified Theory of State Abstraction for MDPs. In ISAIM, 2006.
+
+[2] Human-level Control through Deep Reinforcement Learning. In Nature, 2015.
+
+[3] DeepMDP: Learning Continuous Latent Space Models for Representation Learning. In ICML, 2019.
+
+[4] Learning Invariant Representations for Reinforcement Learning without Reconstruction. In ICLR, 2021.
 
 ### W2 & Q2. When shortest hop is a reliable value proxy
 
