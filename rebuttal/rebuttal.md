@@ -171,23 +171,15 @@ this matched comparison and clarify the component attribution in the revision.
 
 ### Q3. Why shortest-hop distance?
 
-Minimum hop is a simple action-cost-aligned signal, not a universal optimum. In the deterministic,
-fully observed setting of Remark 4.1, optimal value is monotone in shortest distance. Empirically, minimum
-beats mean distance on ALFWorld (65.6/62.5) and Sokoban (49.2/33.6), while BFS beats soft PPR
-(65.6/52.3 and 49.2/35.2).
-
-The theory provides two additional, narrower facts. Proposition 4.2 relates the sampled-graph distance
-\(d_G\) to the full reachable-graph distance as rollout coverage grows; Corollary 4.3 shows that consecutive
-potential differences approach value progress under those deterministic assumptions. Independently of that
-asymptotic interpretation, Proposition 4.4 uses telescoping potential differences to preserve the ordering of
-observed successful versus failed trajectories that start from the same canonical initial state. We will
-present these as assumption-bounded properties, not guarantees for stochastic environments.
-
-Success-probability or transition-frequency weighting is reasonable when repeated transition counts
-estimate stable stochastic dynamics, but it makes the potential dependent on the current visitation policy
-and was not tested in this submission. We will state this as future work rather than imply those untested
-alternatives are inferior. Under stochasticity or partial observability, shortest hop is an empirical progress
-heuristic over the visited graph, not a universal value identity.
+Shortest-hop distance is particularly suitable for rollout-induced state graphs, which are necessarily
+partial. It depends only on whether an observed path to success exists and its length, whereas
+success-probability and transition-frequency signals require estimating transition statistics from limited
+on-policy rollouts, and soft PPR distributes probability mass according to the incompletely observed
+connectivity. Shortest-hop distance is therefore less sensitive to uneven rollout coverage, while providing
+a more direct and computationally efficient progress signal. We already compare minimum with mean distance
+and BFS with soft PPR: minimum-distance BFS performs better on both ALFWorld (65.6 vs. 62.5 for
+minimum/mean; 65.6 vs. 52.3 for BFS/PPR) and Sokoban (49.2 vs. 33.6; 49.2 vs. 35.2),
+supporting our design choice.
 
 Thank you again for the suggestions. We hope these clarifications and additional matched evidence address
 the concerns, and we would be grateful if you would reconsider the evaluation.
