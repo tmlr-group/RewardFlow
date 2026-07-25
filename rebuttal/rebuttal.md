@@ -289,7 +289,7 @@ evidence address the concerns, and we would be grateful if you would reconsider 
 Thank you for the constructive and balanced review. We appreciate your recognition of RewardFlow's simple
 topology-based mechanism, broad evaluation, and practical motivation.
 
-### W1 & Q1. Exact state equivalence and normalization
+### W1, W3 & Q1. State equivalence, normalization, and implementation details
 
 In summary, RewardFlow requires a stable state representation but does not depend on any particular
 task-specific normalization rule. Specifically, we clarify that **(1)** state normalization is necessary
@@ -350,6 +350,15 @@ statistics.]` These experiments demonstrate that state graphs can be constructed
 or aggregation mechanisms in a new open-ended domain, rather than requiring a manually designed
 normalization rule for every benchmark.
 
+The complete implementation is described across Sec. 3.2 and Sec. 4.1–4.2. After state construction and
+invalid-transition filtering, RewardFlow unions valid transitions across each rollout group, applies
+multi-source reverse BFS from successful terminal nodes, projects the propagated rewards back to trajectory
+steps, and combines the resulting action-level and trajectory-level advantages for policy optimization.
+Environment-specific state construction and invalid-transition filtering are detailed in Appendices E.1 and
+E.2, respectively; the complete training and algorithmic configurations are reported in Appendix G.1 and
+Table 7; and concrete state graphs constructed from one to three trajectories are provided in Appendix G.9
+and Figures 12–26.
+
 [1] Towards a Unified Theory of State Abstraction for MDPs. In ISAIM, 2006.
 
 [2] Human-level Control through Deep Reinforcement Learning. In Nature, 2015.
@@ -381,42 +390,24 @@ improves GiGPO from 42.1 to 44.3 at 3B and from 47.2 to 49.1 at 7B, while changi
 threshold from \(0.80\) to \(1.00\) affects average accuracy by only \(1.2\) points. These results support
 shortest-hop distance as a reliable topology-based process-reward signal.
 
-### W3 & limitations. Implementation, poor exploration, and failure modes
+### Limitations. Learning under limited exploration
 
-We will consolidate the full implementation path currently distributed across Section 3.2 and
-Appendices E.1-E.2: normalize observed states, identify invalid/no-op transitions, union valid transitions
-across the rollout group, run multi-source reverse BFS from observed successful terminals, project graph
-potentials back to trajectory turns, normalize shaped rewards within canonical-state action groups, combine
-them with normalized trajectory outcomes, and broadcast the resulting turn advantage to its tokens.
+We thank the reviewer for encouraging us to expand the discussion of RewardFlow's limitations. We address
+two related questions: **(1)** how RewardFlow behaves when a rollout group contains no successful
+trajectory, and **(2)** whether RewardFlow remains effective under poor or limited exploration.
 
-The submitted configuration table already specifies the main reproducibility fields: group size 8 for
-ALFWorld/WebShop/Sokoban and 5 for DeepResearch; decay \(\gamma=0.9\); maximum propagation
-iterations 1000; \(\alpha_{\mathrm{action}}=\alpha_{\mathrm{traj}}=1\); environment-specific interaction
-limits, prompt/response limits, batch/minibatch sizes, learning rates, KL coefficients, invalid-action
-penalties, and hardware. Table 8 reports compact graphs for eight rollouts: average/max nodes and edges are
-28.8/42 and 55.9/77 on ALFWorld, 36.8/54 and 48.2/65 on WebShop, and 14.0/27 and 21.0/39
-on Sokoban. Figure 11 reports at most 2.39 seconds per step for RewardFlow-specific graph construction
-and shaping in those environments. We will consolidate these currently dispersed details rather than imply
-that they are absent.
+First, when a rollout group contains no successful trajectory, all terminal rewards are identical, so GRPO,
+GiGPO, and RewardFlow cannot infer a success-directed preference from that group. Once one successful
+trajectory is observed, RewardFlow propagates its signal to intermediate states shared with other
+trajectories, providing broader supervision than the terminal outcome alone. We discuss this interaction
+between exploration quality and graph construction in Appendix F.2 and Table 5.
 
-RewardFlow does not create a success signal when a rollout group contains no successful/reward-bearing
-trajectory: there is no success potential to propagate. GRPO and GiGPO likewise receive no within-group
-reward variation in that case, so this is a shared sparse-reward exploration limitation rather than a
-RewardFlow-specific claim. The submission already evaluates limited sampling: with 4/6/8 rollouts,
-RewardFlow obtains 42.2/53.1/68.8 versus GiGPO's 28.9/51.6/53.1, while the induced graph grows from
-17.1 nodes/28.8 edges to 28.8 nodes/55.9 edges.
-
-Appendix F.2 and Table 5 additionally track the interaction between exploration quality and the induced
-graph during ALFWorld training. From step 0 to step 50 to step 100, policy entropy falls
-1.099/0.555/0.295, invalid-state rate falls 33.1/0.3/0.1%, and invalid-action rate falls 41.0/0/0%.
-The graph is densest at the intermediate checkpoint (33.1 nodes, 55.9 edges) and becomes smaller after
-policy convergence (19.9 nodes, 30.6 edges), illustrating that graph size need not grow monotonically for
-the observed graph to remain informative. This complements, but does not replace, the explicit requirement
-that at least one reward-bearing path be sampled.
-
-We will distinguish the theorem's deterministic setting from the empirical settings in the limitations and
-state the corresponding evidence for normalization, limited exploration, and semantic aggregation, rather
-than implying a guarantee outside the theorem's assumptions.
+Second, we directly evaluate limited exploration in Sec. 5.4 and Figure 9, with complete results in Appendix
+G.6 and Table 12. With only \(4/6/8\) rollouts, RewardFlow achieves \(42.2/53.1/68.8\), compared
+with GiGPO's \(28.9/51.6/53.1\). The \(+13.3\)-point improvement with only four rollouts shows that
+RewardFlow effectively exploits sparse successful paths under a restricted exploration budget. Concrete
+state graphs constructed from different numbers of trajectories are further visualized in Appendix G.9 and
+Figures 12–26.
 
 Thank you again for the suggestions. We hope these clarifications address the remaining concerns, and we
 would be grateful if you would reconsider the evaluation.
