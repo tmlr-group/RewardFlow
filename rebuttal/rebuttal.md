@@ -93,9 +93,9 @@ trajectory suffixes. We will sharpen this two-stage contribution boundary in the
 ### W2, Q2 & Q6. State equivalence, representation errors, and transfer to a new domain
 
 We clarify that **(1)** state normalization is a general practice in RL rather than a RewardFlow-specific
-design; **(2)** RewardFlow remains effective under imperfect state normalization; and **(3)** its state
-graphs can be constructed using general, interchangeable mechanisms. Together, these properties show that
-RewardFlow does not depend on any specific state-normalization strategy.
+design; **(2)** RewardFlow is stable across substantially different state-aggregation thresholds; and
+**(3)** its state graphs can be constructed using general, interchangeable mechanisms. Together, these
+properties show that RewardFlow does not depend on one narrowly tuned state-normalization configuration.
 
 First, as discussed in Sec. 3.2 and Appendix E.1, we map variable observations to “a consistent canonical
 representation” before graph construction. This operation is well established in RL rather than a
@@ -107,12 +107,11 @@ MDP that preserves reward and transition information [4]; and DBC learns bisimul
 representations that discard task-irrelevant visual variation [5]. Together, these representative lines of
 work establish observation-to-state transformation as a general RL practice.
 
-Second, RewardFlow does not require a perfectly normalized graph to remain effective. Under a larger
-matched training budget, we compare the full interface with raw-state/no-normalization and
-no-invalid-transition-filtering variants while keeping the policy, rollout budget, optimization procedure,
-and evaluation protocol fixed.
-`[PENDING LARGE-BUDGET RESULTS: insert the matched task results and the supported conclusion about
-RewardFlow under imperfect state graphs.]`
+Second, our submitted DeepResearch ablation directly tests sensitivity to state aggregation. We sweep the
+E5 cosine threshold over \(\tau\in\{0.80,0.85,0.90,0.95,1.00\}\); this threshold controls which
+semantically similar observations are merged into one graph state. Average accuracy varies by only \(1.2\)
+points across the full sweep, showing that RewardFlow is stable across substantially different aggregation
+granularities rather than relying on one carefully selected threshold.
 
 Third, open-ended tasks can construct state graphs through structured decoding or LLM-based state
 aggregation. With structured decoding, each reasoning step emits a schema-constrained state key alongside
@@ -274,11 +273,11 @@ mechanisms that can be applied when canonical states are not directly available.
 
 First, as described in Sec. 3.2 and Appendix E.1, state normalization maps variable observations into stable
 state representations before graph construction. RewardFlow only requires the resulting states and their
-observed transitions, rather than a particular normalization implementation. In DeepResearch, varying the
-cosine-similarity threshold from \(0.80\) to \(1.00\) changes the average accuracy by only \(1.2\) points,
-showing that the method is stable across a broad range of semantic aggregation thresholds. We additionally
-evaluate RewardFlow without state normalization and invalid-action filtering under a larger training budget.
-`[PENDING LARGE-BUDGET RESULTS: insert the matched results and supported conclusion.]`
+observed transitions, rather than a particular normalization implementation. Our submitted DeepResearch
+ablation sweeps the E5 cosine threshold over
+\(\tau\in\{0.80,0.85,0.90,0.95,1.00\}\), directly changing which semantically similar observations are
+merged. Average accuracy varies by only \(1.2\) points across the sweep, providing end-to-end evidence that
+RewardFlow is insensitive to a broad range of state-aggregation granularities.
 
 Second, the comparatively smaller margin over GiGPO on DeepResearch should be interpreted in light of its
 rollout configuration. DeepResearch allows only \(4\) interaction steps and samples \(5\) trajectories per
@@ -318,8 +317,8 @@ In summary, RewardFlow requires a stable state representation but does not depen
 task-specific normalization rule. Specifically, we clarify that **(1)** state normalization is necessary
 because raw textual observations may not fully preserve the underlying environment state; **(2)**
 constructing stable state representations is a standard operation in RL, and we provide the exact
-implementation for each environment; **(3)** RewardFlow is robust to imperfect state construction and
-different normalization configurations; and **(4)** general mechanisms such as structured decoding and
+implementation for each environment; **(3)** RewardFlow is robust across substantially different
+normalization configurations; and **(4)** general mechanisms such as structured decoding and
 LLM-based state aggregation enable state-graph construction in new open-ended domains, as evaluated on
 Math-TIR.
 
@@ -354,13 +353,11 @@ propagation because they do not introduce a new state. After this environment-fa
 graph construction, success propagation, action-level reward computation, and policy optimization are
 identical across all environments.
 
-Third, to directly evaluate robustness to imperfect state construction, we additionally train RewardFlow
-under a larger budget with two degraded interfaces: **(1)** without state normalization and **(2)** without
-invalid-action filtering, while keeping the rollout data, training budget, and all other hyperparameters
-matched. `[PENDING LARGE-BUDGET RESULTS: insert the results for the full, no-normalization, and no-filtering
-settings.]` In addition, varying the DeepResearch similarity threshold from \(0.80\) to \(1.00\) changes
-average accuracy by only \(1.2\) points. Together, these experiments evaluate whether RewardFlow remains
-effective when the constructed graph is less carefully normalized or contains additional no-op transitions.
+Third, our submitted DeepResearch ablation directly tests sensitivity to the normalization configuration.
+We sweep the E5 cosine threshold over \(\tau\in\{0.80,0.85,0.90,0.95,1.00\}\), thereby changing which
+semantically similar observations are assigned to the same graph state. Average accuracy varies by only
+\(1.2\) points across the entire sweep. This is an end-to-end test of state-equivalence granularity and
+shows that the reported performance does not depend on a narrowly tuned threshold.
 
 Fourth, we further evaluate RewardFlow on Math-TIR using two general graph-construction mechanisms. With
 structured decoding, each reasoning step emits a schema-constrained state key together with its tool action;
@@ -409,9 +406,10 @@ without estimating transition probabilities from limited rollouts.
 
 Third, minimum-distance BFS outperforms mean distance and soft PPR on both ALFWorld (65.6 vs. 62.5 and
 52.3) and Sokoban (49.2 vs. 33.6 and 35.2). On the stochastic DeepResearch benchmark, RewardFlow
-improves GiGPO from 42.1 to 44.3 at 3B and from 47.2 to 49.1 at 7B, while changing the semantic
-threshold from \(0.80\) to \(1.00\) affects average accuracy by only \(1.2\) points. These results support
-shortest-hop distance as a reliable topology-based process-reward signal.
+improves GiGPO from 42.1 to 44.3 at 3B and from 47.2 to 49.1 at 7B. In the submitted threshold
+ablation, sweeping \(\tau\) over \(\{0.80,0.85,0.90,0.95,1.00\}\) changes average accuracy by only
+\(1.2\) points. These results support shortest-hop distance as a reliable topology-based process-reward
+signal.
 
 ### Limitations. Learning under limited exploration
 
