@@ -136,17 +136,40 @@ RewardFlow in a new open-ended domain.
 
 ### W3 & Q4. Agentic PRM and step-level reward comparisons
 
-As SPA-RL provides a training pipeline but no pretrained progress-estimator checkpoint, and iStar has not
-released its implementation or model weights, we conduct matched downstream comparisons with AgentPRM and
-Web-Shepherd, changing only the process-reward source while keeping the policy, training budget, and
-evaluation protocol fixed.
+We thank the reviewer for suggesting these comparisons. We clarify that **(1)** SPA-RL and iStar cannot
+be directly evaluated using released pretrained reward models; **(2)** our matched AgentPRM experiment
+reveals a substantial divergence between its predicted process reward and actual environment progress; and
+**(3)** we additionally evaluate Web-Shepherd under a matched downstream-training protocol.
 
-Under this matched protocol, RewardFlow achieves `[RESULT]`, compared with `[AGENTPRM RESULT]` and
-`[WEB-SHEPHERD RESULT]`, while requiring `[EFFICIENCY RESULT]`. AgentPRM and Web-Shepherd obtain
-step-level rewards through inference with separately trained PRMs, whereas RewardFlow computes them
-directly from the state graph induced by current rollouts. These results show that RewardFlow provides
-stronger process supervision with lower reward-estimation overhead. We will add these experiments and a
-direct discussion of SPA-RL, iStar, AgentPRM, and Web-Shepherd in the revision.
+First, SPA-RL releases its training pipeline but not a pretrained progress-estimator checkpoint, while
+iStar has not released its implementation or model weights. We therefore focus our additional experiments
+on AgentPRM and Web-Shepherd, whose released reward models can be integrated into our downstream
+policy-training pipeline.
+
+Second, we use the released AgentPRM checkpoint as a fixed process-reward model under a matched RL
+protocol. The training dynamics reveal a clear reward--outcome misalignment:
+
+| Training step | Initial (1) | 10 | 20 | 30 |
+|---|---:|---:|---:|---:|
+| AgentPRM raw score | 0.61 | 3.39 | 78.11 | 97.00 |
+| Environment reward | 0.23 | 0.39 | 0.00 | 0.00 |
+| Success rate (%) | 2.3 | 3.9 | 0.0 | 0.0 |
+
+The AgentPRM score continued increasing and saturated near \(98\), while environment reward and success
+remained zero from step 15 onward. A checkpoint analysis further showed that the policy learned
+non-executable multi-command actions that received high PRM scores without causing environment progress.
+This provides direct evidence of reward--outcome misalignment when a fixed learned PRM is optimized under
+cross-policy distribution shift.
+
+Third, we integrate the released Web-Shepherd process-reward model into a matched WebShop policy-training
+protocol. `[PENDING VERIFIED WEB-SHEPHERD RESULTS: insert task performance and reward-estimation
+efficiency.]`
+
+In summary, RewardFlow avoids the specific learned-scorer exploitation observed above because its process
+rewards are propagated only through observed transitions connected to actual successful outcomes, rather
+than predicted by an external reward model. It also eliminates the inference overhead of separately
+trained PRMs. We will add these results and clarify the supervision and deployment differences among
+SPA-RL, iStar, AgentPRM, Web-Shepherd, and RewardFlow in the revision.
 
 ### W4 & Q5. Component attribution and alignment with GiGPO
 
