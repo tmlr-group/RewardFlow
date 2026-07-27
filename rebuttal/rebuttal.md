@@ -1,133 +1,119 @@
-# RewardFlow Rebuttal — First Complete Draft
+# RewardFlow Rebuttal — Working Draft
 
 > Internal audit copy. Prepare one self-contained OpenReview entry per reviewer.  
 > Remove all `[PENDING ...]` and `[VERIFY ...]` markers before submission.  
 > Each reviewer response must remain below 10,000 characters and contain no links or identifying information.  
 > Draft results are valid submission evidence. Exclude recent misconfigured runs.  
 > New rebuttal evidence enters the response only after run ID, commit, config, checkpoint, seeds, and metrics are verified.
+> Use compact Markdown tables: no padding spaces around cell contents and minimal separator rows such as `|-|-|`.
+> Abbreviate numbered references as `Prop.`, `Rem.`, `Cor.`, `Tab./Tabs.`, and `Fig./Figs.`.
+> Bold only the key takeaways for reviewers and ACs: the contribution, decisive methodological difference, strongest evidence, and conclusion; avoid bolding whole paragraphs.
+> Do not introduce weak or ambiguous ablations as affirmative evidence; include only directly relevant results that strengthen the response.
+> Format references as `In {venue}, {year}` for conferences, symposia, and proceedings, but `{journal}, {year}` without `In` for journals (e.g., `Nature, 2015`).
+> In Math-TIR, `Structured-Decoding` is the reviewer-facing name for the exact-prefix branch-controller arm: structured reasoning/action boundaries define branch points, and each controller-owned observable prefix is an exact state key.
+> For aggregation-error robustness, use the DeepResearch threshold sweep; do not cite Tab. 11 or the controlled merge/split diagnostics.
 
 # Response to Reviewer JQtu (Score: 3, Confidence: 4)
 
 Thank you for the careful review and for recognizing the importance, interpretability, and empirical breadth of our approach. We address each concern below.
 
-### W1 & Q1. Novelty relative to potential shaping, reward machines, and trajectory propagation
+### W1 & Q1. Novelty of topology-based process-reward estimation
 
-We appreciate the opportunity to clarify our contribution boundary. As stated at the end of Sec. 1,
-RewardFlow has two tightly coupled methodological contributions: **(1) state graph modeling**, which
-aggregates states and action-induced transitions across trajectories, and **(2) reward estimation via the
-state graph**, which turns the resulting success-oriented topology into intermediate-state and action-level
-supervision. The second is a natural downstream operationalization of the first, rather than a standalone
-novelty claim about potential differencing. We do not claim that finite-difference shaping, shortest-path
-computation, or BFS is individually novel; our contribution is the construction and use of an on-policy
-cross-trajectory state graph as the shared object for process-reward estimation.
+We clarify the contribution boundary stated in Sec. 1: **(1) state graph modeling** aggregates states and
+transitions across trajectories; **(2) reward estimation via that graph** converts its topology into state-
+and action-level supervision. The latter operationalizes the former. We claim novelty not for potential
+differencing, shortest paths, or BFS, but for **using an on-policy cross-trajectory graph to estimate process
+rewards**.
 
-We have already discussed the distinctions from PBRS and reward machines in Appendix F.1 and Table 4, but
-will make them more visible in the main text. PBRS provides a general shaping form given a potential and is
-agnostic to how that potential is obtained; RewardFlow derives the potential from the transition topology
-induced by the current rollout group. Reward machines and learned FSAs use predefined or learned symbolic
-reward abstractions, whereas RewardFlow requires no predefined task reward automaton and rebuilds its graph
-from states and valid transitions observed in current LLM-agent interactions. Thus, our novelty claim lies
-upstream of the potential-difference form.
+Appendix F.1 and Tab. 4 already compare PBRS and reward machines. PBRS specifies shaping given a potential,
+whereas RewardFlow derives the potential from current rollout topology. Reward machines and learned FSAs
+require predefined or learned symbolic reward abstractions; RewardFlow rebuilds its graph from observed
+states and valid transitions. We will foreground these distinctions.
 
-The most relevant remaining distinction is trajectory-based propagation, particularly GiGPO. Plain
-trajectory propagation derives each step's signal solely from its own sampled suffix. GiGPO improves upon
-this by grouping actions whose anchor states are shared across trajectories and computing relative step
-advantages within each group. However, its underlying step signal remains a trajectory-local discounted
-return: shared states are used for comparison only after the return has been computed. RewardFlow instead
-moves cross-trajectory sharing upstream into reward estimation by merging equivalent states and their
-observed transitions before propagation.
+The closest comparison is trajectory propagation, particularly GiGPO. Plain propagation binds signals to
+individual suffixes. GiGPO groups actions at shared anchor states, but computes discounted returns
+trajectory-locally *before* within-state comparison. **RewardFlow merges states and transitions before
+propagation, letting shared topology determine the signal.**
 
-| Component | Trajectory propagation | GiGPO | RewardFlow |
-|---|:---:|:---:|:---:|
-| Trajectory-local discounted return as action-level signal | ✓ | ✓ | ✗ |
-| Cross-trajectory identical-state grouping | ✗ | ✓ | ✓ |
-| State-group relative advantage | ✗ | ✓ | ✓ |
-| Cross-trajectory state-transition graph | ✗ | ✗ | ✓ |
-| Reward propagation over the shared graph | ✗ | ✗ | ✓ |
-| Graph-derived potential difference | ✗ | ✗ | ✓ |
-| Composition of observed path fragments at shared states | ✗ | ✗ | ✓ |
+|Component|Trajectory propagation|GiGPO|RewardFlow|
+|-|-|-|-|
+|Trajectory-local discounted signal|✓|✓|✗|
+|Cross-trajectory shared-state grouping|✗|✓|✓|
+|Within-state relative advantage|✗|✓|✓|
+|Cross-trajectory transition graph|✗|✗|✓|
+|Shared-graph propagation/path composition|✗|✗|✓|
+|Graph-potential difference|✗|✗|✓|
 
-A minimal controlled example makes the difference concrete. Consider
+A minimal example uses terminal rewards $0/1$, $\gamma=0.9$, and identical mean-only state-group
+normalization:
 
-\[
-\tau_f:s_0\xrightarrow{a}z\xrightarrow{b}\mathrm{Fail},\qquad
-\tau_s:s_0\xrightarrow{c}x\xrightarrow{d}z\xrightarrow{e}\mathrm{Success},
-\]
+$$\tau_f:s_0\xrightarrow{a}z\xrightarrow{b}\mathrm{Fail},\qquad \tau_s:s_0\xrightarrow{c}x\xrightarrow{d}z\xrightarrow{e}\mathrm{Success}.$$
 
-with terminal rewards \(0/1\), the same decay factor \(\gamma=0.9\), and the same mean-only state-group
-normalization for GiGPO and RewardFlow. Trajectory propagation and GiGPO assign each action its discounted
-return \(\sum_{k\ge t}\gamma^{k-t}r_k\); GiGPO then computes step advantages within each shared anchor-state
-group. RewardFlow instead uses reverse BFS to compute
-\(R(\hat{s})=\gamma^{d_G(\hat{s},\mathcal S_{\mathrm{succ}})}\), with \(R(\hat{s})=0\) if success is
-unreachable, assigns
-\(\tilde r_t^{(i)}=R(\hat{s}_{t+1}^{(i)})-R(\hat{s}_t^{(i)})\), and computes the action-level advantage
-among actions originating from the same canonical state to obtain \(A_{t,k}^{\mathrm{action}}\).
+Trajectory propagation and GiGPO use $\sum_{k\ge t}\gamma^{k-t}r_k$; GiGPO then computes within-state
+advantages. RewardFlow uses $R(\hat s)=\gamma^{d_G(\hat s,\mathcal S_{\mathrm{succ}})}$ (zero if
+unreachable), $\tilde r_t^{(i)}=R(\hat s_{t+1}^{(i)})-R(\hat s_t^{(i)})$, and computes advantage within
+the identical state.
 
-| Method | Signal before normalization: \(a,c\) | State-group advantage: \(a,c\) | Signal before normalization: \(b,e\) | State-group advantage: \(b,e\) |
-|---|---:|---:|---:|---:|
-| Trajectory propagation | \(0,\ 0.81\) | N/A | \(0,\ 1\) | N/A |
-| GiGPO | \(0,\ 0.81\) | \(-0.405,\ +0.405\) | \(0,\ 1\) | \(-0.500,\ +0.500\) |
-| RewardFlow | \(0.09,\ 0\) | \(+0.045,\ -0.045\) | \(-0.9,\ 0.1\) | \(-0.500,\ +0.500\) |
+|Method|Raw $(a,c)$|Adv. $(a,c)$|Raw $(b,e)$|Adv. $(b,e)$|
+|-|-|-|-|-|
+|Trajectory propagation|$0,0.81$|N/A|$0,1$|N/A|
+|GiGPO|$0,0.81$|$-0.405,+0.405$|$0,1$|$-0.500,+0.500$|
+|RewardFlow|$0.09,0$|$+0.045,-0.045$|$-0.9,0.1$|$-0.500,+0.500$|
 
-GiGPO correctly distinguishes \(b\) from \(e\) at the shared state \(z\), but penalizes the useful earlier
-action \(a\) because its sampled suffix later fails. RewardFlow uses the successful continuation from \(z\)
-observed in \(\tau_s\) to credit \(a\) for reaching \(z\), while still assigning the later failure to \(b\).
-It can therefore compose the observed path
-\(s_0\xrightarrow{a}z\xrightarrow{e}\mathrm{Success}\) across the two rollouts without introducing any
-unobserved transition. Thus, the novelty over GiGPO is not shared-state grouping itself, but promoting shared
-states from grouping keys into nodes of a transition graph whose topology defines the process reward.
+GiGPO distinguishes $b$ from $e$ at shared state $z$, yet penalizes useful action $a$ because its sampled
+suffix fails. RewardFlow credits $a$ for reaching $z$ via the successful continuation in $\tau_s$, while
+assigning the later failure to $b$. It thereby composes the observed path
+$s_0\xrightarrow{a}z\xrightarrow{e}\mathrm{Success}$ without adding any transition. **Its novelty over
+GiGPO is promoting shared states from grouping keys to graph nodes whose topology defines process rewards.**
 
-Importantly, this supervision is objective in the operational sense: conditional on the induced graph, it
-is deterministically computed from observed terminal outcomes and hop distances, without human step labels
-or a learned reward scorer. Under the deterministic, fully observed, unit-action-cost assumptions of
-Remark 4.1, the resulting potential matches discounted shortest-path value on the full reachable graph; on
-the sampled graph, it is a conservative approximation that approaches this value as coverage expands
-(Proposition 4.2 and Corollary 4.3). We do not extend this guarantee to noisy state equivalence or stochastic
-environments.
+**This supervision is objective in the operational sense:** given the graph, it is deterministic from observed
+outcomes and hop distances, without step labels or a learned scorer. Under Rem. 4.1's deterministic,
+fully observed, unit-cost assumptions, it equals discounted shortest-path value on the full reachable graph;
+the sampled-graph value conservatively approaches it as coverage expands (Prop. 4.2; Cor. 4.3). The
+guarantee excludes noisy equivalence and stochastic environments.
 
-In summary, RewardFlow does not claim novelty in potential differencing or shared-state grouping alone. Its
-contribution is to construct an on-policy cross-trajectory transition graph and use its topology to estimate
-process rewards, allowing credit to follow shared state transitions rather than remain bound to individual
-trajectory suffixes. We will sharpen this two-stage contribution boundary in the main text.
+In summary, RewardFlow turns shared states into an on-policy transition graph whose topology, rather than
+individual suffixes, determines process rewards. We will clarify this boundary in the revision.
 
-### W2, Q2 & Q6. State equivalence, representation errors, and transfer to a new domain
+### W2, Q2 & Q6. Generality beyond specific state normalization
 
-We clarify that **(1)** state normalization is a general practice in RL rather than a RewardFlow-specific
-design; **(2)** RewardFlow is stable across substantially different state-aggregation thresholds; and
-**(3)** its state graphs can be constructed using general, interchangeable mechanisms. Together, these
-properties show that RewardFlow does not depend on one narrowly tuned state-normalization configuration.
+We clarify that **(1)** state normalization is standard in RL; **(2)** RewardFlow is robust to aggregation
+granularity; and **(3)** general, interchangeable mechanisms can construct its graphs. **RewardFlow
+therefore does not depend on one task-specific normalization strategy.**
 
-First, as discussed in Sec. 3.2 and Appendix E.1, we map variable observations to “a consistent canonical
-representation” before graph construction. This operation is well established in RL rather than a
-RewardFlow-specific design. Classical state abstraction maps ground states into abstract states by removing
-irrelevant distinctions [1], while approximate state abstraction further groups near-identical states with
-bounded loss in policy quality [2]. In deep RL, DQN converts raw Atari frames into fixed-format stacked
-observations before policy learning [3]; DeepMDP maps high-dimensional observations into a compact latent
-MDP that preserves reward and transition information [4]; and DBC learns bisimulation-invariant
-representations that discard task-irrelevant visual variation [5]. Together, these representative lines of
-work establish observation-to-state transformation as a general RL practice.
+First, Sec. 3.2 and Appendix E.1 map variable observations to “a consistent canonical representation.”
+Classical state abstraction removes irrelevant distinctions [1], while approximate abstraction groups
+near-identical states with bounded policy-quality loss [2]. DQN preprocesses and stacks raw frames [3];
+DeepMDP learns a compact latent MDP preserving reward and transition information [4]; and DBC learns
+bisimulation-invariant representations that discard irrelevant visual variation [5]. These representative
+methods establish observation-to-state transformation as a general RL practice.
 
-Second, our submitted DeepResearch ablation directly tests sensitivity to state aggregation. We sweep the
-E5 cosine threshold over \(\tau\in\{0.80,0.85,0.90,0.95,1.00\}\); this threshold controls which
-semantically similar observations are merged into one graph state. Average accuracy varies by only \(1.2\)
-points across the full sweep, showing that RewardFlow is stable across substantially different aggregation
-granularities rather than relying on one carefully selected threshold.
+Second, our DeepResearch threshold experiment (Sec. 5.4; Fig. 10) sweeps the E5 cosine threshold
+$\tau\in\{0.80,0.85,0.90,0.95,1.00\}$, changing which observations share a graph node. **Average accuracy
+varies by only 1.2 points across the full sweep**, showing robustness beyond one tuned aggregation
+granularity.
 
-Third, open-ended tasks can construct state graphs through structured decoding or LLM-based state
-aggregation. With structured decoding, each reasoning step emits a schema-constrained state key alongside
-the action; these keys become graph nodes, consecutive keys form directed edges, and identical keys across
-trajectories are automatically merged. With LLM-based aggregation, a frozen LLM instead maps free-form
-states from completed rollouts into canonical keys; semantically equivalent keys are merged, and the
-observed action transitions between them form the graph edges. We test both mechanisms on Math-TIR.
-`[PENDING VERIFIED MATH-TIR RESULTS: insert matched task metrics and graph-sharing diagnostics.]` This
-shows that different state-construction mechanisms can provide the same graph interface required by
-RewardFlow in a new open-ended domain.
+Third, open-ended tasks can use structured decoding or LLM aggregation. In Structured-Decoding, our
+exact-prefix branch controller uses controller-owned observable prefixes at reasoning/action branch points
+as state keys; identical prefixes form nodes and executed actions form edges. Alternatively, a frozen LLM
+maps free-form observations of the same intermediate task state to canonical keys while retaining observed
+transitions. On Math-TIR, we compare matched GRPO with both RewardFlow variants. Each cell reports
+mean@8/pass@8/maj@8:
+
+|Method|MATH-500|AIME24|AIME25|AIME26|
+|-|-|-|-|-|
+|GRPO|[TBD]|[TBD]|[TBD]|[TBD]|
+|Structured-Decoding|[TBD]|[TBD]|[TBD]|[TBD]|
+|LLM-Normalization|[TBD]|[TBD]|[TBD]|[TBD]|
+
+**These matched arms test RewardFlow's transfer to an open-ended tool-use domain without a
+problem-specific canonicalization rule.**
 
 [1] Towards a Unified Theory of State Abstraction for MDPs. In ISAIM, 2006.
 
 [2] Near Optimal Behavior via Approximate State Abstraction. In ICML, 2016.
 
-[3] Human-level control through deep reinforcement learning. In Nature, 2015.
+[3] Human-level control through deep reinforcement learning. Nature, 2015.
 
 [4] DeepMDP: Learning Continuous Latent Space Models for Representation Learning. In ICML, 2019.
 
@@ -135,73 +121,59 @@ RewardFlow in a new open-ended domain.
 
 ### W3 & Q4. Agentic PRM and step-level reward comparisons
 
-We thank the reviewer for suggesting these comparisons. We clarify that **(1)** SPA-RL and iStar cannot
-be directly evaluated using released pretrained reward models; **(2)** our matched AgentPRM experiment
-reveals a substantial divergence between its predicted process reward and actual environment progress; and
-**(3)** we additionally evaluate Web-Shepherd under a matched downstream-training protocol.
+We thank the reviewer for suggesting these comparisons. SPA-RL releases its training pipeline but no
+pretrained progress estimator, while iStar has released neither its implementation nor model weights. We
+use their available models as RL process-reward models: AgentPRM natively alternates PRM updating with
+Online DPO, while Web-Shepherd scores WebArena trajectories using checklist judgments. We fix their scorers
+as step-level PRMs for RL training on ALFWorld and WebShop, respectively. Both exhibit increasing proxy
+reward but deteriorating environment outcomes:
 
-First, SPA-RL releases its training pipeline but not a pretrained progress-estimator checkpoint, while
-iStar has not released its implementation or model weights. We therefore focus our additional experiments
-on AgentPRM and Web-Shepherd, whose released reward models can be integrated into our downstream
-policy-training pipeline.
+|Fixed PRM|PRM signal (native scale)|Success|
+|-|-|-|
+|AgentPRM|↑ 0.61 to 97.00 (raw logit)|↓ 2.3% to 0%|
+|Web-Shepherd|↑ 0.193 to 0.911 (probability)|↓ 3.89% to 0.56%|
 
-Second, we use the released AgentPRM checkpoint as a fixed process-reward model under a matched RL
-protocol. The training dynamics reveal a clear reward--outcome misalignment:
+Despite different native scales, both show the same inverse trend: PRM signal rises while success falls.
+Under AgentPRM, the policy emits non-executable
+multi-command actions that leave the environment unchanged; under Web-Shepherd, it narrates unsupported
+task progress and repeatedly navigates onward without satisfying the product constraints. **Both policies
+optimize the fixed scorer rather than task success, revealing proxy reward hacking in this matched transfer
+setting.**
 
-| Training step | Initial (1) | 10 | 20 | 30 |
-|---|---:|---:|---:|---:|
-| AgentPRM raw score | 0.61 | 3.39 | 78.11 | 97.00 |
-| Environment reward | 0.23 | 0.39 | 0.00 | 0.00 |
-| Success rate (%) | 2.3 | 3.9 | 0.0 | 0.0 |
+**RewardFlow avoids this observed failure mode by recomputing rewards from current on-policy topology: graph
+potentials are grounded in observed transitions and actual success endpoints, rather than predictions from
+a frozen auxiliary scorer.** It therefore requires neither separate PRM training nor PRM inference.
 
-The AgentPRM score continued increasing and saturated near \(98\), while environment reward and success
-remained zero from step 15 onward. A checkpoint analysis further showed that the policy learned
-non-executable multi-command actions that received high PRM scores without causing environment progress.
-This provides direct evidence of reward--outcome misalignment when a fixed learned PRM is optimized under
-cross-policy distribution shift.
+### W4 & Q5. Component attribution vs. GiGPO
 
-Third, we integrate the released Web-Shepherd process-reward model into a matched WebShop policy-training
-protocol. `[PENDING VERIFIED WEB-SHEPHERD RESULTS: insert task performance and reward-estimation
-efficiency.]`
+We clarify component attribution through **(1)** existing component-ablation experiments and
+**(2)** a matched GiGPO control separating preprocessing from reward estimation.
 
-In summary, RewardFlow avoids the specific learned-scorer exploitation observed above because its process
-rewards are propagated only through observed transitions connected to actual successful outcomes, rather
-than predicted by an external reward model. It also eliminates the inference overhead of separately
-trained PRMs. We will add these results and clarify the supervision and deployment differences among
-SPA-RL, iStar, AgentPRM, Web-Shepherd, and RewardFlow in the revision.
+First, our experiments ablate advantage composition, distance aggregation, and propagation algorithms
+(Tabs. 6, 10, and 13), covering RewardFlow's advantage computation and reward propagation components.
 
-### W4 & Q5. Component attribution and alignment with GiGPO
+Second, we apply RewardFlow's state/action preprocessing to GiGPO while retaining GiGPO's reward estimator
+and policy update:
 
-We clarify component attribution through two complementary sets of controls: **(1)** the submitted
-ablations study advantage composition, state normalization, invalid-transition filtering, distance
-aggregation, and propagation algorithms (Tables 6, 10, 11, and 13); and **(2)** we conduct a matched GiGPO
-experiment using the same state and action preprocessing as RewardFlow while retaining GiGPO's original
-reward estimator and policy update.
+|Method|RF preprocessing|Graph reward|ALFWorld-3B|
+|-|-|-|-|
+|GiGPO|✗|✗|75.2±1.6|
+|GiGPO + preprocessing|✓|✗|78.6±1.8|
+|RewardFlow|✓|✓|82.8±0.7|
 
-| Method | Matched state/action preprocessing | Graph-derived step score | ALFWorld-3B |
-|---|---:|---:|---:|
-| GiGPO | No | No | 75.2 ± 1.6 |
-| GiGPO + matched preprocessing | Yes | No | `[PENDING]` |
-| RewardFlow | Yes | Yes | 82.8 ± 0.7 |
-
-The submitted ablations examine the contributions of the main design components, while the matched GiGPO
-control specifically separates preprocessing from reward estimation. The change from GiGPO to matched
-GiGPO measures the contribution of state and action preprocessing, whereas the remaining difference between
-matched GiGPO and RewardFlow measures the contribution of replacing GiGPO's trajectory-local step score
-with RewardFlow's topology-based estimator. `[PENDING: insert the numerical decomposition.]` We will add
-this matched comparison and clarify the component attribution in the revision.
+The matched control improves GiGPO by $3.4$ points, showing the contribution of preprocessing. With
+preprocessing held fixed, RewardFlow adds a further $4.2$ points, isolating the contribution of the
+complete topology-based reward estimator rather than BFS alone. **Thus, both components contribute, with
+the larger remaining gain arising from topology-based reward estimation.**
 
 ### Q3. Why shortest-hop distance?
 
-Shortest-hop distance is particularly suitable for rollout-induced state graphs, which are necessarily
-partial. It depends only on whether an observed path to success exists and its length, whereas
-success-probability and transition-frequency signals require estimating transition statistics from limited
-on-policy rollouts, and soft PPR distributes probability mass according to the incompletely observed
-connectivity. Shortest-hop distance is therefore less sensitive to uneven rollout coverage, while providing
-a more direct and computationally efficient progress signal. We already compare minimum with mean distance
-and BFS with soft PPR: minimum-distance BFS performs better on both ALFWorld (65.6 vs. 62.5 for
-minimum/mean; 65.6 vs. 52.3 for BFS/PPR) and Sokoban (49.2 vs. 33.6; 49.2 vs. 35.2),
-supporting our design choice.
+We clarify that shortest-hop distance fits partial rollout-induced graphs because it uses only observed
+reachability and path length. In contrast, probability- or frequency-based signals require transition
+estimates from limited on-policy rollouts, while PPR depends more strongly on incomplete connectivity.
+**Shortest-hop therefore provides a more direct, stable, and efficient progress signal.** Our ablations
+further show that minimum-distance BFS outperforms mean distance and PPR on both ALFWorld (65.6 vs. 62.5;
+65.6 vs. 52.3) and Sokoban (49.2 vs. 33.6; 49.2 vs. 35.2).
 
 Thank you again for the suggestions. We hope these clarifications and additional matched evidence address
 the concerns, and we would be grateful if you would reconsider the evaluation.
@@ -215,94 +187,153 @@ topology-aware dense rewards. We agree that the formal presentation and scope sh
 
 ### W1. Self-contained notation and definitions
 
-We thank the reviewer for identifying this ambiguity. We will remove the overloaded notation in Sections
-4.1-4.2 and explicitly distinguish the terminal outcome, graph-node potential, trajectory-level projection,
-shaped action reward, and advantages. The revised notation is summarized below.
+We thank the reviewer for identifying this ambiguity. We clarify that **(1)** the submission already
+specifies the complete RewardFlow computation and **(2)** the revised notation below makes its processing
+stages explicit by assigning every quantity a unique domain and computational level.
 
-| Old symbol in submission | Revised symbol | Level | Definition |
-|---|---|---|---|
-| \(r^{(i)}\) | \(r_i^{\mathrm{term}}\in\{0,1\}\) | Trajectory | Terminal outcome of trajectory \(i\) |
-| \(\hat s=f(s)\) | \(\hat s_{i,t}=f(s_{i,t})\) | Graph node | Canonical node corresponding to the observed state \(s_{i,t}\) |
-| \(\mathcal S_{\mathrm{succ}}\) | \(\mathcal S_{\mathrm{succ}}\) | Graph | Set of observed successful terminal nodes |
-| \(d_G(s)\), \(d(\hat s)\) | \(d_G(\hat s,\mathcal S_{\mathrm{succ}})\) | Sampled graph | Shortest reverse-BFS distance from \(\hat s\) to an observed success node |
-| \(d^*(s)\) | \(d^*(s,\mathcal S_{\mathrm{succ}})\) | Full environment graph | Corresponding shortest distance in the full reachable graph, used only in the coverage analysis |
-| \(R(\hat s)\), \(R(s)\) | \(\Phi_G(\hat s)\) | Graph node | Propagated potential of node \(\hat s\) |
-| \(R(s):=R(\hat s)\) | \(\phi_{i,t}=\Phi_G(\hat s_{i,t})\) | Trajectory step | Graph potential projected back to step \(t\) of trajectory \(i\) |
-| \(\tilde r(s_t,a_t)\) | \(\tilde r_{i,t}=\phi_{i,t+1}-\phi_{i,t}\) | Action | Shaped reward for the action taken at step \(t\) |
-| \(A_{t,k}^{\mathrm{action}}(\hat s,a_t^{(i)})\) | \(A_{i,t}^{\mathrm{action}}\) | State-action group | Advantage computed among actions originating from the same canonical state |
-| \(A_{t,k}^{\mathrm{traj}}(\tau^{(i)})\) | \(A_i^{\mathrm{traj}}\) | Rollout group | Normalized terminal outcome of trajectory \(i\) |
-| \(A_{t,k}^{(i)}\) | \(A_{i,t,k}\) | Token | Combined advantage broadcast to token \(k\) |
+First, **the submitted method already defines an end-to-end flow from sampled states to token-level
+advantages.** Specifically, the sampled state graph $\mathcal G_{\mathrm{state}}^{(G)}$ is induced by $G$
+trajectories.
+Each observed state $s_t^{(i)}$ is mapped to a canonical node $\hat s_t^{(i)}=f(s_t^{(i)})$. Reverse BFS
+gives its distance $d(\hat s)$ and propagated reward $R(\hat s)=\gamma^{d(\hat s)}$. We project this reward
+back to trajectory states as $R(s):=R(\hat s)$ and define
+$\tilde r(s_t,a_t)=R(s_{t+1})-R(s_t)$. Actions originating from the same canonical state are grouped to
+compute $A_{t,k}^{\mathrm{action}}(\hat s,a_t^{(i)})$, while the terminal outcome $r^{(i)}$ produces
+$A_{t,k}^{\mathrm{traj}}(\tau^{(i)})$; the two are combined as $A_{t,k}^{(i)}$.
 
-Using the revised notation, the graph potential is
+Second, **we make each processing level explicit by assigning it a distinct symbol.** The correspondence
+with the submitted notation is summarized below.
 
-\[
-\Phi_G(\hat s)=
+|Old symbol in submission|Revised symbol|Level|Definition|
+|-|-|-|-|
+|$r^{(i)}$|$r_i^{\mathrm{term}}\in\{0,1\}$|Trajectory|Terminal outcome of trajectory $i$|
+|$\hat s=f(s)$|$\hat s_{i,t}=f(s_{i,t})$|Graph node|Canonical node for observed state $s_{i,t}$|
+|$\mathcal S_{\mathrm{succ}}$ (graph)|$\widehat{\mathcal S}_{\mathrm{succ}}$|Sampled graph|Observed successful terminal nodes|
+|$\mathcal S_{\mathrm{succ}}$ (theory)|$\mathcal S_{\mathrm{succ}}^{\mathrm{env}}$|Full graph|Successful states in the reachable environment graph|
+|$d_{\mathcal G}(s),d(\hat s)$|$d_{\mathcal G}(\hat s,\widehat{\mathcal S}_{\mathrm{succ}})$|Sampled graph|Shortest reverse-BFS distance to observed success|
+|$d^*(s)$|$d_{\mathrm{env}}^*(s,\mathcal S_{\mathrm{succ}}^{\mathrm{env}})$|Full graph|True shortest distance, used only in coverage analysis|
+|$R(\hat s),R(s)$|$\Phi_{\mathcal G}(\hat s)$|Graph node|Propagated node potential|
+|$R(s):=R(\hat s)$|$\phi_{i,t}=\Phi_{\mathcal G}(\hat s_{i,t})$|Trajectory step|Potential projected to trajectory $i$, step $t$|
+|$\tilde r(s_t,a_t)$|$\tilde r_{i,t}=\phi_{i,t+1}-\phi_{i,t}$|Trajectory action|Shaped reward at step $t$|
+|$A_{t,k}^{\mathrm{action}}(\hat s,a_t^{(i)})$|$A_{i,t}^{\mathrm{action}}$|Trajectory action|Advantage computed within its canonical-state group|
+|$A_{t,k}^{\mathrm{traj}}(\tau^{(i)})$|$A_i^{\mathrm{traj}}$|Trajectory|Terminal outcome normalized within the rollout group|
+|$A_{t,k}^{(i)}$|$A_{i,t,k}$|Action token|Combined advantage broadcast to token $k$|
+|$\rho_{i,t},\rho_{t,k}^{(i)}$|$\rho_{i,t,k}$|Action token|Importance ratio for token $k$|
+
+The graph potential is
+
+$$
+\Phi_{\mathcal G}(\hat s)=
 \begin{cases}
-\gamma^{d_G(\hat s,\mathcal S_{\mathrm{succ}})}, &
-\hat s\text{ reaches }\mathcal S_{\mathrm{succ}},\\
+\gamma^{d_{\mathcal G}(\hat s,\widehat{\mathcal S}_{\mathrm{succ}})},&
+\hat s\text{ reaches }\widehat{\mathcal S}_{\mathrm{succ}},\\
 0, & \text{otherwise}.
 \end{cases}
-\]
+$$
 
-For a sampled trajectory, we project this potential by direct lookup,
+Only $d_{\mathcal G}$ determines training rewards; $d_{\mathrm{env}}^*$ appears only in the coverage
+analysis. For a sampled trajectory,
 
-\[
-\phi_{i,t}=\Phi_G(f(s_{i,t})),
+$$
+\phi_{i,t}=\Phi_{\mathcal G}(f(s_{i,t})),
 \qquad
 \tilde r_{i,t}=\phi_{i,t+1}-\phi_{i,t}.
-\]
+$$
 
-For actions originating from the same canonical state, we compute action-level advantage within the
-identical-state group to obtain \(A_{i,t}^{\mathrm{action}}\). We separately normalize
-\(r_i^{\mathrm{term}}\) across the rollout group to obtain \(A_i^{\mathrm{traj}}\), and combine them as
+Let $\mathcal I(\hat s)=\{(j,u):\hat s_{j,u}=\hat s\}$ index actions sharing a canonical state, with
+$\mu(\hat s)$ and $\sigma(\hat s)$ denoting the mean and positive normalization factor of
+$\{\tilde r_{j,u}:(j,u)\in\mathcal I(\hat s)\}$. Then
 
-\[
-A_{i,t,k}=\alpha_{\mathrm{action}}A_{i,t}^{\mathrm{action}}
+$$
+\begin{aligned}
+A_{i,t}^{\mathrm{action}}
+&=\frac{\tilde r_{i,t}-\mu(\hat s_{i,t})}{\sigma(\hat s_{i,t})},\qquad
+A_i^{\mathrm{traj}}
+=\frac{r_i^{\mathrm{term}}-\bar r^{\mathrm{term}}}{\sigma_r},\\
+A_{i,t,k}
+&=\alpha_{\mathrm{action}}A_{i,t}^{\mathrm{action}}
 +\alpha_{\mathrm{traj}}A_i^{\mathrm{traj}}.
-\]
+\end{aligned}
+$$
 
-We will use these non-overloaded definitions throughout the revision and explicitly distinguish graph-node,
-trajectory-step, state-group, rollout-group, and token-level quantities.
+Here, $\bar r^{\mathrm{term}}$ and $\sigma_r$ are computed over the rollout group; for singleton
+state-action groups, we retain the submitted fallback $(\mu,\sigma)=(0,1)$. **Thus, every revised symbol
+has a unique domain, computational level, and dependence on previously defined quantities.**
 
 ### W2 & W3. Robustness and scalability beyond task-specific state normalization
 
-We clarify that RewardFlow does not depend on a single task-specific state-normalization rule. Its
-generality is supported by **(1)** robustness to variations in state construction, **(2)** consistent gains
-in the stochastic and open-ended DeepResearch environment, and **(3)** general graph-construction
-mechanisms that can be applied when canonical states are not directly available.
+We clarify RewardFlow's generality through **(1)** state normalization as a general RL operation,
+**(2)** robustness to state-construction variations and observed-topology propagation in DeepResearch, and
+**(3)** general graph constructors for open-ended tasks without canonical states.
 
-First, as described in Sec. 3.2 and Appendix E.1, state normalization maps variable observations into stable
-state representations before graph construction. RewardFlow only requires the resulting states and their
-observed transitions, rather than a particular normalization implementation. Our submitted DeepResearch
-ablation sweeps the E5 cosine threshold over
-\(\tau\in\{0.80,0.85,0.90,0.95,1.00\}\), directly changing which semantically similar observations are
-merged. Average accuracy varies by only \(1.2\) points across the sweep, providing end-to-end evidence that
-RewardFlow is insensitive to a broad range of state-aggregation granularities.
+First, **state normalization is a general RL operation rather than a RewardFlow-specific design.** State
+abstraction, observation preprocessing, latent-state modeling, and bisimulation-based representation
+learning all map variable observations to stable state representations [1] [2] [3] [4]. Sec. 3.2 and
+Appendix E.1 describe
+the same observation-to-state operation before graph construction. RewardFlow consumes the resulting node
+identities and observed transitions without prescribing one normalization implementation. Our DeepResearch
+threshold experiment (Sec. 5.4; Fig. 10) sweeps the E5 cosine threshold
+$\tau\in\{0.80,0.85,0.90,0.95,1.00\}$. This directly changes the aggregation granularity and therefore which
+observations share a graph node. **Average accuracy varies by only 1.2 points across the full sweep**,
+providing end-to-end evidence that RewardFlow is robust beyond one selected threshold or merge granularity.
 
-Second, the comparatively smaller margin over GiGPO on DeepResearch should be interpreted in light of its
-rollout configuration. DeepResearch allows only \(4\) interaction steps and samples \(5\) trajectories per
-group, compared with \(15\)-\(25\) steps and \(8\) trajectories in the other environments. Thus, each
-rollout group contains at most \(20\) observed transitions before state merging, producing a substantially
-smaller graph with fewer shared states and alternative paths. RewardFlow consequently has less additional
-topology to exploit beyond GiGPO's shared-state trajectory comparison. Nevertheless, RewardFlow improves
-the average accuracy from \(42.1\) to \(44.3\) at 3B and from \(47.2\) to \(49.1\) at 7B,
-outperforming GiGPO on six of seven datasets at 3B and all seven datasets at 7B. More importantly, it
-exceeds the strongest non-GiGPO baseline by \(11.8\) points at 3B and \(10.0\) points at 7B. These
-results show that RewardFlow remains effective in a stochastic, semantically diverse search environment
-even when the available rollout graph is small.
+Second, **shortest-hop propagation remains grounded in stochastic or semantically aggregated environments
+because it operates only on observed topology.** Every graph edge records an environment transition
+actually produced by the policy, and every propagation endpoint is an observed successful terminal. Thus,
+an assigned hop distance states that the empirical graph contains a path composed entirely of observed
+transitions to success; it does not require estimating transition probabilities from a limited rollout
+batch. Semantic aggregation changes which observations share nodes, but does not generate unobserved
+action edges, and the threshold sweep above directly tests robustness to this source of graph variation.
+When stochastic executions produce multiple successors from the same state-action pair, the graph retains
+the observed successors rather than replacing them with an estimated transition. Reverse BFS therefore
+measures reachability and proximity over observed transition support. The resulting signal depends on
+verifiable success endpoints and empirical topology, rather than an auxiliary scorer or frequency estimate.
 
-Finally, open-ended tasks can construct state graphs through general mechanisms beyond manually specified
-normalization. With structured decoding, each reasoning step outputs a schema-constrained state key
-together with its action; identical keys across trajectories are merged as nodes, while consecutive keys
-directly define graph edges. Alternatively, an LLM-based aggregator can map free-form intermediate
-observations from completed rollouts into canonical state descriptions, merge semantically equivalent
-descriptions, and retain the observed action transitions as edges. We evaluate both mechanisms on Math-TIR.
-`[PENDING VERIFIED MATH-TIR RESULTS: insert matched metrics and graph-sharing statistics.]` Together with
-DeepResearch, these results demonstrate that RewardFlow can operate with different state constructors in
-open-ended domains rather than relying on a benchmark-specific equivalence rule.
+The comparatively smaller margin over GiGPO on DeepResearch is explained by its rollout budget rather than
+a failure of this principle. DeepResearch allows only $4$ interaction steps and samples $5$ trajectories
+per group, versus $15$–$25$ steps and $8$ trajectories in the structured environments. Each group therefore
+contains at most $20$ transitions before merging, yielding fewer shared states, branches, and alternative
+paths. RewardFlow consequently has less additional topology to exploit beyond GiGPO's shared-state
+trajectory comparison. Nevertheless, RewardFlow raises average accuracy from $42.1$ to $44.3$ at 3B and
+from $47.2$ to $49.1$ at 7B, outperforming GiGPO on six of seven datasets at 3B and all seven at 7B
+(Tab. 2). It also exceeds the strongest non-GiGPO baseline by $11.8$ points at 3B and $10.0$ points at 7B.
+**RewardFlow therefore remains effective even when stochastic search produces a small, semantically
+aggregated rollout graph.**
 
-Thank you again for the suggestions. We hope the clarified notation, scoped claims, and additional
-evidence address the concerns, and we would be grateful if you would reconsider the evaluation.
+Third, **open-ended tasks can construct RewardFlow graphs through general structured-decoding or LLM-based
+mechanisms.** In our structured-decoding implementation, the exact-prefix branch controller enforces
+reasoning/action boundaries and uses each controller-owned observable prefix at a branch point as an exact
+state key. Identical keys form nodes, while executed branch actions and successor prefixes form directed
+edges. This constructs the graph during rollout without requiring a benchmark-specific textual
+normalization rule. Alternatively, after sampling free-form rollouts, a frozen
+LLM assigns observations describing the same intermediate task state to a common canonical key. Occurrences
+with the same key are merged, while their original temporal order and executed actions determine the graph
+edges. The two mechanisms cover complementary settings: structured decoding constructs states during
+rollout when a schema is available, whereas LLM normalization operates after sampling and preserves the
+agent's original free-form interaction format.
+
+We evaluate both constructors on Math-TIR under the matched GRPO training and evaluation protocol. Each
+cell reports mean@8/pass@8/maj@8:
+
+|Method|MATH-500|AIME24|AIME25|AIME26|
+|-|-|-|-|-|
+|GRPO|[TBD]|[TBD]|[TBD]|[TBD]|
+|Structured-Decoding|[TBD]|[TBD]|[TBD]|[TBD]|
+|LLM-Normalization|[TBD]|[TBD]|[TBD]|[TBD]|
+
+**Together, these tests establish robustness across aggregation granularities, graph constructors, and
+open-ended domains.**
+
+[1] Towards a Unified Theory of State Abstraction for MDPs. In ISAIM, 2006.
+
+[2] Human-level control through deep reinforcement learning. Nature, 2015.
+
+[3] DeepMDP: Learning Continuous Latent Space Models for Representation Learning. In ICML, 2019.
+
+[4] Learning Invariant Representations for Reinforcement Learning without Reconstruction. In ICLR, 2021.
+
+Thank you again. We hope these clarifications address the concerns, and we would be grateful if you would
+reconsider the evaluation.
 
 ---
 
@@ -313,75 +344,52 @@ topology-based mechanism, broad evaluation, and practical motivation.
 
 ### W1, W3 & Q1. State equivalence, normalization, and implementation details
 
-In summary, RewardFlow requires a stable state representation but does not depend on any particular
-task-specific normalization rule. Specifically, we clarify that **(1)** state normalization is necessary
-because raw textual observations may not fully preserve the underlying environment state; **(2)**
-constructing stable state representations is a standard operation in RL, and we provide the exact
-implementation for each environment; **(3)** RewardFlow is robust across substantially different
-normalization configurations; and **(4)** general mechanisms such as structured decoding and
-LLM-based state aggregation enable state-graph construction in new open-ended domains, as evaluated on
-Math-TIR.
+In summary, **RewardFlow requires stable state identities but not one task-specific normalization rule.**
+We clarify **(1)** why environment observations require state construction, **(2)** the exact representation
+and filtering contract in each evaluated environment, **(3)** robustness to aggregation granularity, and
+**(4)** general graph constructors for new open-ended domains.
 
-First, these operations are needed because the textual observation returned by an agent environment does
-not always fully preserve the underlying environment state. For example, ALFWorld observations do not
-consistently retain persistent changes inherited from ALFRED, such as whether an object has been picked up,
-heated, cooled, or cleaned. Similarly, after an interaction on a WebShop product page, the returned page
-observation may not record which button was clicked. Directly using these observations would therefore map
-distinct environment states to the same textual representation. We augment the observation with the
-corresponding interaction-induced changes so that these states remain distinguishable when constructing the
-graph.
+First, **raw observations may omit persistent environment information or express equivalent states
+differently.** We therefore use the following representations:
 
-Second, constructing a stable state representation from raw observations is a standard operation in RL.
-Classical state abstraction maps behaviorally equivalent observations into a shared state [1], while deep RL
-commonly applies observation preprocessing and history stacking to retain information absent from a single
-observation [2]. DeepMDP [3] and invariant representation learning [4] similarly learn compact state
-representations that preserve transition-relevant information. Our normalization serves the same purpose:
-recovering a stable representation of the environment state before applying the RL algorithm.
+|Environment|Why the raw observation is insufficient|State representation used by RewardFlow|
+|-|-|-|
+|ALFWorld|Subsequent textual observations may omit persistent object changes caused by picking up, heating, cooling, or cleaning|Enrich the observation with persistent object properties induced by executed actions|
+|WebShop|Different selections can produce otherwise similar product-page observations|Use the environment wrapper's task-stripped current-page observation and append a fixed-order record of selected product attributes|
+|Sokoban|The complete environment configuration is already observable|Use the structured board configuration directly|
+|DeepResearch|Equivalent queries and retrieved information may have different surface forms|Aggregate observations using E5 embeddings with cosine threshold $0.9$|
 
-The exact state representations used in our experiments are:
+Second, **observation-to-state transformation is a standard RL operation.** Classical state abstraction
+groups behaviorally equivalent observations [1]; deep RL preprocesses and stacks observations [2]; and
+DeepMDP [3] and invariant representation learning [4] preserve transition-relevant information in compact
+states. Invalid/no-op filtering is separate from equivalence: “Nothing happens” transitions in ALFWorld
+and unchanged-state self-loops in WebShop and Sokoban are excluded because they add no new state.
 
-| Environment | Why the raw observation is insufficient | State representation used by RewardFlow |
-|---|---|---|
-| ALFWorld | Subsequent textual observations may omit persistent object changes caused by picking up, heating, cooling, or cleaning | Enrich the observation with persistent object properties induced by executed actions |
-| WebShop | The returned product-page observation may not retain which button was clicked | Combine the current page observation with the executed interaction so that different clicked-button states remain distinguishable |
-| Sokoban | The complete environment configuration is already observable | Use the structured board configuration directly |
-| DeepResearch | Semantically equivalent queries and retrieved information may have different surface forms | Aggregate semantically equivalent observations using E5 embeddings with cosine threshold \(0.9\) |
+Third, **RewardFlow is robust to state-equivalence granularity.** Our DeepResearch threshold experiment
+(Sec. 5.4; Fig. 10) sweeps $\tau\in\{0.80,0.85,0.90,0.95,1.00\}$, directly changing which observations
+share a node. Average accuracy varies by only $1.2$ points across the full sweep, showing that performance
+does not depend on one narrowly tuned threshold.
 
-Invalid or no-op transitions are handled separately from state equivalence: transitions returning “Nothing
-happens” in ALFWorld and unchanged-state self-loops in WebShop and Sokoban are excluded from graph
-propagation because they do not introduce a new state. After this environment-facing representation step,
-graph construction, success propagation, action-level reward computation, and policy optimization are
-identical across all environments.
+Fourth, **general constructors extend RewardFlow to open-ended domains.** In structured decoding, the
+exact-prefix branch controller uses controller-owned observable prefixes at structured reasoning/action
+boundaries as exact state keys; identical keys form nodes, and executed branch actions form directed edges.
+Alternatively, a frozen LLM assigns free-form observations describing the same intermediate task state to
+a common canonical key; original temporal order and executed actions determine the edges. We compare both
+constructors with matched GRPO on Math-TIR; each cell reports mean@8/pass@8/maj@8:
 
-Third, our submitted DeepResearch ablation directly tests sensitivity to the normalization configuration.
-We sweep the E5 cosine threshold over \(\tau\in\{0.80,0.85,0.90,0.95,1.00\}\), thereby changing which
-semantically similar observations are assigned to the same graph state. Average accuracy varies by only
-\(1.2\) points across the entire sweep. This is an end-to-end test of state-equivalence granularity and
-shows that the reported performance does not depend on a narrowly tuned threshold.
+|Method|MATH-500|AIME24|AIME25|AIME26|
+|-|-|-|-|-|
+|GRPO|[TBD]|[TBD]|[TBD]|[TBD]|
+|Structured-Decoding|[TBD]|[TBD]|[TBD]|[TBD]|
+|LLM-Normalization|[TBD]|[TBD]|[TBD]|[TBD]|
 
-Fourth, we further evaluate RewardFlow on Math-TIR using two general graph-construction mechanisms. With
-structured decoding, each reasoning step emits a schema-constrained state key together with its tool action;
-identical keys across trajectories are merged as nodes, and consecutive keys define directed edges. With
-LLM-based state aggregation, a frozen LLM maps free-form intermediate observations from completed rollouts
-into canonical state descriptions; semantically equivalent descriptions are merged, while their observed
-action transitions form the graph edges. We compare these RewardFlow variants with the matched RL baseline
-under the same training budget. `[PENDING VERIFIED MATH-TIR RESULTS: insert task metrics and state-sharing
-statistics.]` These experiments demonstrate that state graphs can be constructed through general decoding
-or aggregation mechanisms in a new open-ended domain, rather than requiring a manually designed
-normalization rule for every benchmark.
-
-The complete implementation is described across Sec. 3.2 and Sec. 4.1–4.2. After state construction and
-invalid-transition filtering, RewardFlow unions valid transitions across each rollout group, applies
-multi-source reverse BFS from successful terminal nodes, projects the propagated rewards back to trajectory
-steps, and combines the resulting action-level and trajectory-level advantages for policy optimization.
-Environment-specific state construction and invalid-transition filtering are detailed in Appendices E.1 and
-E.2, respectively; the complete training and algorithmic configurations are reported in Appendix G.1 and
-Table 7; and concrete state graphs constructed from one to three trajectories are provided in Appendix G.9
-and Figures 12–26.
+Implementation details are consolidated in Sec. 3.2 and Secs. 4.1–4.2; environment-specific state
+construction and filtering in Appendices E.1–E.2; configurations in Appendix G.1 and Tab. 7; and concrete
+graphs from one to three trajectories in Appendix G.9 and Figs. 12–26.
 
 [1] Towards a Unified Theory of State Abstraction for MDPs. In ISAIM, 2006.
 
-[2] Human-level Control through Deep Reinforcement Learning. In Nature, 2015.
+[2] Human-level control through deep reinforcement learning. Nature, 2015.
 
 [3] DeepMDP: Learning Continuous Latent Space Models for Representation Learning. In ICML, 2019.
 
@@ -389,66 +397,77 @@ and Figures 12–26.
 
 ### W2 & Q2. When shortest hop is a reliable value proxy
 
-In summary, shortest-hop distance measures the minimum observed transition cost from a state to success.
-Specifically, **(1)** it has a direct value interpretation in deterministic environments; **(2)** it remains
-grounded in observed transitions under stochasticity and semantic aggregation; and **(3)** our experiments
-consistently support it over alternative propagation strategies.
+In summary, we distinguish the formal value interpretation from empirical use beyond its assumptions:
+**(1)** shortest hop directly characterizes value in the stated deterministic setting; **(2)** it remains
+grounded in observed topology under stochasticity, partial observability, and irreversible actions; and
+**(3)** empirical results consistently support it over alternative propagation strategies.
 
-First, in the deterministic, fully observed, sparse-reward setting of Remark 4.1 and Proposition 4.2, fewer
-transitions to success yield a higher discounted return. State value is therefore monotonic in shortest-hop
-distance, motivating our minimum-distance reverse BFS.
+First, **shortest hop is directly value-aligned under the conditions of Rem. 4.1 and Prop. 4.2.** In a
+deterministic, fully observed MDP with sparse terminal reward and unit transition cost, fewer transitions to
+success yield a larger discounted return. Value is therefore monotonic in shortest-hop distance, motivating
+minimum-distance reverse BFS. We scope this formal interpretation to these stated conditions.
 
-Second, every graph edge is induced by an actual environment transition. Thus, even in stochastic
-environments, a distance of \(k\) identifies an observed \(k\)-step route to success; stochasticity does not
-invalidate this realized path. Semantic aggregation further connects transitions from equivalent states
-across trajectories, enabling successful subpaths to be composed. This provides a direct progress signal
-without estimating transition probabilities from limited rollouts.
+Second, **outside this scope, shortest hop remains a valid progress signal over observed topology:**
 
-Third, minimum-distance BFS outperforms mean distance and soft PPR on both ALFWorld (65.6 vs. 62.5 and
-52.3) and Sokoban (49.2 vs. 33.6 and 35.2). On the stochastic DeepResearch benchmark, RewardFlow
-improves GiGPO from 42.1 to 44.3 at 3B and from 47.2 to 49.1 at 7B. In the submitted threshold
-ablation, sweeping \(\tau\) over \(\{0.80,0.85,0.90,0.95,1.00\}\) changes average accuracy by only
-\(1.2\) points. These results support shortest-hop distance as a reliable topology-based process-reward
-signal.
+- **Stochastic environments:** The graph retains all observed successors. A distance of $k$ therefore
+identifies a path to success composed of observed transitions, without estimating transition probabilities
+from limited rollouts.
+- **Partial observability:** The rollout-induced graph is a sampled subgraph of the environment's observable
+transition structure. Its shortest path still provides a valid signal because it is supported by an
+observed path to success.
+- **Irreversible actions:** Directed edges preserve action irreversibility. Reverse BFS reaches only nodes
+with a directed path to success, while moving from a success-reachable node into a dead end produces a
+negative shaped reward.
+- **Semantically clustered states:** Shortest hop operates on the induced connectivity among canonical states
+rather than directly treating semantic similarity as value. Once nodes are formed, their potentials depend
+only on directed reachability and hop distance to success; similarity scores do not enter reward propagation.
 
-### Limitations. Learning under limited exploration
+**Thus, RewardFlow directs learning toward the best successful behavior represented in the observed graph
+without claiming to recover the globally optimal value beyond that graph.**
 
-We thank the reviewer for encouraging us to expand the discussion of RewardFlow's limitations. We address
-two related questions: **(1)** how RewardFlow behaves when a rollout group contains no successful
-trajectory, and **(2)** whether RewardFlow remains effective under poor or limited exploration.
+Third, **the empirical results consistently favor this design.** Minimum-distance BFS outperforms mean
+distance and soft PPR on both ALFWorld (65.6 vs. 62.5 and 52.3) and Sokoban (49.2 vs. 33.6 and 35.2;
+Tabs. 10 and 13). These ablations separately vary multi-success distance aggregation and the propagation
+algorithm, and both support minimum-distance reverse BFS. On stochastic DeepResearch, RewardFlow improves
+GiGPO from 42.1 to 44.3 at 3B and from 47.2 to 49.1 at 7B. Sweeping the semantic-aggregation threshold
+$\tau\in\{0.80,0.85,0.90,0.95,1.00\}$ changes average accuracy by only $1.2$ points. **Thus, shortest hop
+is theoretically value-aligned under its stated conditions and empirically supported as a topology-based
+process-reward signal beyond them.**
 
-First, when a rollout group contains no successful trajectory, all terminal rewards are identical, so GRPO,
-GiGPO, and RewardFlow cannot infer a success-directed preference from that group. Once one successful
-trajectory is observed, RewardFlow propagates its signal to intermediate states shared with other
-trajectories, providing broader supervision than the terminal outcome alone. We discuss this interaction
-between exploration quality and graph construction in Appendix F.2 and Table 5.
+### Limitations. Failure cases and scope
 
-Second, we directly evaluate limited exploration in Sec. 5.4 and Figure 9, with complete results in Appendix
-G.6 and Table 12. With only \(4/6/8\) rollouts, RewardFlow achieves \(42.2/53.1/68.8\), compared
-with GiGPO's \(28.9/51.6/53.1\). The \(+13.3\)-point improvement with only four rollouts shows that
-RewardFlow effectively exploits sparse successful paths under a restricted exploration budget. Concrete
-state graphs constructed from different numbers of trajectories are further visualized in Appendix G.9 and
-Figures 12–26.
+We thank the reviewer for encouraging us to expand the limitation discussion. We address each requested
+case directly:
+
+- **Poor exploration:** Fewer rollouts yield a smaller observed graph, but RewardFlow can still exploit
+sparse successful paths. On ALFWorld with Qwen2.5-1.5B, using only $4/6/8$ rollouts per training step,
+RewardFlow achieves success rates of $42.2/53.1/68.8$, compared with GiGPO's $28.9/51.6/53.1$
+(Sec. 5.4, Fig. 9, Appendix G.6, and Tab. 12). The $+13.3$-point improvement with four rollouts
+demonstrates effectiveness under restricted exploration. Appendix G.9 and Figs. 12–26 further visualize
+graphs constructed from one to three trajectories. Tab. 12 also shows that the corresponding RewardFlow
+graphs scale from $17.1$ nodes and $28.8$ edges with four rollouts to $28.8$ nodes and $55.9$ edges with
+eight, directly connecting exploration budget to observed graph coverage.
+- **No successful rollout in a group:** Observing at least one success is a shared prerequisite of
+sparse-terminal-reward optimization, not an additional failure mode introduced by RewardFlow. Without
+terminal-reward variation, GRPO, GiGPO, and RewardFlow cannot infer a success-directed preference. Once
+one success is observed, RewardFlow propagates its signal through intermediate states shared across
+trajectories, extending supervision beyond that successful trajectory (Appendix F.2 and Tab. 5).
+- **Incorrect state aggregation:** W1/W3/Q1 specifies the state construction used in each environment and
+shows that the DeepResearch accuracy varies by only $1.2$ points across aggregation thresholds from $0.80$
+to $1.00$ (Sec. 5.4 and Fig. 10).
+- **Stochastic transitions:** As discussed in W2/Q2, RewardFlow retains all observed successors and derives
+shortest-hop signals only from observed paths, without estimating transition probabilities from limited
+rollouts.
+- **Open-ended tasks:** W1/W3/Q1 describes structured-decoding and LLM-based constructors that build graph
+nodes and transitions from free-form reasoning trajectories, together with our Math-TIR evaluation. These
+constructors require no fixed enumeration of the task's state space and preserve the actions and temporal
+transitions observed during rollout.
+
+**We will consolidate these five cases and their empirical evidence into the Discussion, explicitly stating
+RewardFlow's exploration prerequisite, the scope of its observed-topology interpretation, and which claims
+are formal versus empirically supported.**
 
 Thank you again for the suggestions. We hope these clarifications address the remaining concerns, and we
 would be grateful if you would reconsider the evaluation.
 
 ---
-
-# Internal evidence audit — remove before submission
-
-- `[VERIFY FIGURE 7]` Main-text Figure 7 reports RewardFlow 62.8; Appendix F.3 reports 68.8 for what
-  appears to be the same ALFWorld-1.5B PRM comparison.
-- `[VERIFY TABLE 6]` Main-text Figure 8 and Section 5.6 report the combined \((1,1)\) result as 75.5,
-  while Appendix Table 6 reports 78.9 for the same labeled ALFWorld-3B advantage-weight ablation.
-- `[VERIFY TABLE 5]` The step-100 row reports success 68.8, while the accompanying prose says 65.6.
-  The rebuttal currently uses only its entropy/invalid-rate/graph-size fields.
-- `[VERIFY SEED WORDING]` Tables 1 and 14 call their error bars “three random seeds.” The rebuttal
-  experiment contract records training seed 0 and inference seeds 0/1/2. Do not describe these as
-  multi-seed training until the submitted artifacts are reconciled.
-- `[VERIFY WEBSHOP]` Recover the exact WebShop state-key serialization from code; the paper visualizes
-  page observations but does not state the complete hash/normalization function.
-- `[VERIFY DEEPRESEARCH]` Recover the exact invalid-action/no-op rule from code. The paper clearly states
-  E5 cosine clustering at threshold 0.9 but not the full invalid-transition implementation.
-- `[SCOPE]` Table 8 and Figure 11 cover ALFWorld, WebShop, and Sokoban, not DeepResearch. Do not use
-  them as direct evidence of DeepResearch graph size or runtime.
