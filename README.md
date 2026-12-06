@@ -108,13 +108,14 @@ Results reported in the [paper](https://arxiv.org/abs/2603.18859):
 | RewardFlow | WebShop | Qwen2.5-7B-Instruct | 74.7% ± 3.0% | [![W&B](https://img.shields.io/badge/W%26B-view-FFBE00?logo=wandb)](https://forge.coreweave.com/wandb/TMARS/rewardflow_neurips2026_main_logs_20261206/reports/Training-Logs-on-WebShop-%287B%29--VmlldzoxODQxNTAzMw==?accessToken=j97mx3123tjy9ljt3c97zdmbjh6f0tkz8957oo50tq9ld3lq93yg20zfmt047xoe) |
 | RewardFlow | Sokoban [6x6] | Qwen2.5-VL-3B-Instruct | 49.5% ± 1.2% | [![W&B](https://img.shields.io/badge/W%26B-view-FFBE00?logo=wandb)](https://forge.coreweave.com/wandb/TMARS/rewardflow_neurips2026_main_logs_20261206/reports/Training-Logs-on-Sokoban-%283B%29--VmlldzoxODQxNTAzNg==?accessToken=hj488ej9iiumo03bcthqioglez2nwhcilg5h1ts9gxglyc10psc4nyjxf00li6jy) |
 | RewardFlow | Sokoban [6x6] | Qwen2.5-VL-7B-Instruct | 67.4% ± 4.5% | [![W&B](https://img.shields.io/badge/W%26B-view-FFBE00?logo=wandb)](https://forge.coreweave.com/wandb/TMARS/rewardflow_neurips2026_main_logs_20261206/reports/Training-Logs-on-Sokoban-%287B%29--VmlldzoxODQxNTAzOA==?accessToken=yrz5arien8rstf7z95t82pzey85svz6w3najaa1nsyqrdhew5odwhjchtigcovet) |
-| RewardFlow | Search (7 datasets) | Qwen2.5-3B-Instruct | 44.3% | [![W&B](https://img.shields.io/badge/W%26B-view-FFBE00?logo=wandb)](https://forge.coreweave.com/wandb/TMARS/rewardflow_neurips2026_main_logs_20261206/reports/[NeurIPS-2026]-RewardFlow-Search-Main-Experiment-Logs--VmlldzoxODQxMzY3NQ==) |
-| RewardFlow | Search (7 datasets) | Qwen2.5-7B-Instruct | 49.1% | [![W&B](https://img.shields.io/badge/W%26B-view-FFBE00?logo=wandb)](https://forge.coreweave.com/wandb/TMARS/rewardflow_neurips2026_main_logs_20261206/reports/[NeurIPS-2026]-RewardFlow-Search-Main-Experiment-Logs--VmlldzoxODQxMzY3NQ==) |
+| RewardFlow | Search (7 datasets) | Qwen2.5-3B-Instruct | 44.3% | [![W&B](https://img.shields.io/badge/W%26B-view-FFBE00?logo=wandb)](https://forge.coreweave.com/wandb/TMARS/rewardflow_neurips2026_main_logs_20261206/reports/Training-Logs-on-Search-%283B%29--VmlldzoxODQxNTA1OQ==?accessToken=w7sxxohtgfw4ccupiqmyfl5moibzk0gprif32577i6iacmpo32cdi1tebic42pca) |
+| RewardFlow | Search (7 datasets) | Qwen2.5-7B-Instruct | 49.1% | [![W&B](https://img.shields.io/badge/W%26B-view-FFBE00?logo=wandb)](https://forge.coreweave.com/wandb/TMARS/rewardflow_neurips2026_main_logs_20261206/reports/Training-Logs-on-Search-%287B%29--VmlldzoxODQxNTA2MA==?accessToken=2sfq100d3l0pcxt9e21xia7n5d6vy4nkcqea3twwqnl5rzr836tiihochd76ds88) |
 
 ALFWorld, WebShop and Sokoban report success rates. Search reports the
 unweighted mean answer accuracy across seven QA datasets. The W&B links
 provide training logs for the main experiments. Each ALFWorld, WebShop and
 Sokoban report compares RewardFlow, GRPO, RLOO and GiGPO for one model size.
+Search has separate 3B and 7B reports, each showing RewardFlow only.
 
 # Installation
 
