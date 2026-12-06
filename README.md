@@ -60,7 +60,7 @@ process reward model or manual action-level annotations.
 # RewardFlow Overview
 
 <p align="center">
-  <img src="./docs/rewardflow/rewardflow_overview.png" width="100%" alt="RewardFlow state graph and action-level reward estimation">
+  <img src="./docs/rewardflow/rewardflow_overview.png" width="100%" alt="RewardFlow paper overview: graph-based reward estimation and complementary action-level and trajectory-level advantages">
 </p>
 
 ### Collaborative reward estimation across trajectories
