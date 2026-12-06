@@ -100,23 +100,25 @@ Results reported in the [paper](https://arxiv.org/abs/2603.18859):
 
 | Algorithm | Task | Model | Success / Accuracy (Paper) | Training Log |
 | --- | --- | --- | --- | --- |
-| RewardFlow | ALFWorld | Qwen2.5-1.5B-Instruct | 62.8% ± 1.8% | [![W&B](https://img.shields.io/badge/W%26B-view-FFBE00?logo=wandb)](https://wandb.ai/TMARS/verl_agent_alfworld/workspace) |
-| RewardFlow | ALFWorld | Qwen2.5-3B-Instruct | 75.5% ± 3.2% | [![W&B](https://img.shields.io/badge/W%26B-view-FFBE00?logo=wandb)](https://wandb.ai/TMARS/verl_agent_alfworld/workspace) |
-| RewardFlow | ALFWorld | Qwen2.5-7B-Instruct | 84.6% ± 4.5% | [![W&B](https://img.shields.io/badge/W%26B-view-FFBE00?logo=wandb)](https://wandb.ai/TMARS/verl_agent_alfworld/workspace) |
-| RewardFlow | WebShop | Qwen2.5-1.5B-Instruct | 66.4% ± 5.9% | [![W&B](https://img.shields.io/badge/W%26B-view-FFBE00?logo=wandb)](https://wandb.ai/TMARS/verl_agent_webshop/workspace) |
-| RewardFlow | WebShop | Qwen2.5-3B-Instruct | 62.7% ± 3.2% | [![W&B](https://img.shields.io/badge/W%26B-view-FFBE00?logo=wandb)](https://wandb.ai/TMARS/verl_agent_webshop/workspace) |
-| RewardFlow | WebShop | Qwen2.5-7B-Instruct | 74.7% ± 3.0% | [![W&B](https://img.shields.io/badge/W%26B-view-FFBE00?logo=wandb)](https://wandb.ai/TMARS/verl_agent_webshop/workspace) |
-| RewardFlow | Sokoban [6x6] | Qwen2.5-VL-3B-Instruct | 49.5% ± 1.2% | [![W&B](https://img.shields.io/badge/W%26B-view-FFBE00?logo=wandb)](https://wandb.ai/TMARS/verl_agent_sokoban/workspace) |
-| RewardFlow | Sokoban [6x6] | Qwen2.5-VL-7B-Instruct | 67.4% ± 4.5% | [![W&B](https://img.shields.io/badge/W%26B-view-FFBE00?logo=wandb)](https://wandb.ai/TMARS/verl_agent_sokoban/workspace) |
-| RewardFlow | Search (7 datasets) | Qwen2.5-3B-Instruct | 44.3% | [![W&B](https://img.shields.io/badge/W%26B-view-FFBE00?logo=wandb)](https://wandb.ai/TMARS/verl_agent_search/workspace) |
-| RewardFlow | Search (7 datasets) | Qwen2.5-7B-Instruct | 49.1% | [![W&B](https://img.shields.io/badge/W%26B-view-FFBE00?logo=wandb)](https://wandb.ai/TMARS/verl_agent_search/workspace) |
+| RewardFlow | ALFWorld | Qwen2.5-1.5B-Instruct | 62.8% ± 1.8% | [![W&B](https://img.shields.io/badge/W%26B-view-FFBE00?logo=wandb)](https://forge.coreweave.com/wandb/TMARS/rewardflow_neurips2026_release_logs_20261206/reports/[NeurIPS-2026]-RewardFlow-ALFWorld-Training-Logs--VmlldzoxODQxMzQ5NQ==) |
+| RewardFlow | ALFWorld | Qwen2.5-3B-Instruct | 75.5% ± 3.2% | [![W&B](https://img.shields.io/badge/W%26B-view-FFBE00?logo=wandb)](https://forge.coreweave.com/wandb/TMARS/rewardflow_neurips2026_release_logs_20261206/reports/[NeurIPS-2026]-RewardFlow-ALFWorld-Training-Logs--VmlldzoxODQxMzQ5NQ==) |
+| RewardFlow | ALFWorld | Qwen2.5-7B-Instruct | 84.6% ± 4.5% | [![W&B](https://img.shields.io/badge/W%26B-view-FFBE00?logo=wandb)](https://forge.coreweave.com/wandb/TMARS/rewardflow_neurips2026_release_logs_20261206/reports/[NeurIPS-2026]-RewardFlow-ALFWorld-Training-Logs--VmlldzoxODQxMzQ5NQ==) |
+| RewardFlow | WebShop | Qwen2.5-1.5B-Instruct | 66.4% ± 5.9% | [![W&B](https://img.shields.io/badge/W%26B-view-FFBE00?logo=wandb)](https://forge.coreweave.com/wandb/TMARS/rewardflow_neurips2026_release_logs_20261206/reports/[NeurIPS-2026]-RewardFlow-WebShop-Training-Logs--VmlldzoxODQxMzQ5Ng==) |
+| RewardFlow | WebShop | Qwen2.5-3B-Instruct | 62.7% ± 3.2% | [![W&B](https://img.shields.io/badge/W%26B-view-FFBE00?logo=wandb)](https://forge.coreweave.com/wandb/TMARS/rewardflow_neurips2026_release_logs_20261206/reports/[NeurIPS-2026]-RewardFlow-WebShop-Training-Logs--VmlldzoxODQxMzQ5Ng==) |
+| RewardFlow | WebShop | Qwen2.5-7B-Instruct | 74.7% ± 3.0% | [![W&B](https://img.shields.io/badge/W%26B-view-FFBE00?logo=wandb)](https://forge.coreweave.com/wandb/TMARS/rewardflow_neurips2026_release_logs_20261206/reports/[NeurIPS-2026]-RewardFlow-WebShop-Training-Logs--VmlldzoxODQxMzQ5Ng==) |
+| RewardFlow | Sokoban [6x6] | Qwen2.5-VL-3B-Instruct | 49.5% ± 1.2% | [![W&B](https://img.shields.io/badge/W%26B-view-FFBE00?logo=wandb)](https://forge.coreweave.com/wandb/TMARS/rewardflow_neurips2026_release_logs_20261206/reports/[NeurIPS-2026]-RewardFlow-Sokoban-Training-Logs--VmlldzoxODQxMzQ5Nw==) |
+| RewardFlow | Sokoban [6x6] | Qwen2.5-VL-7B-Instruct | 67.4% ± 4.5% | [![W&B](https://img.shields.io/badge/W%26B-view-FFBE00?logo=wandb)](https://forge.coreweave.com/wandb/TMARS/rewardflow_neurips2026_release_logs_20261206/reports/[NeurIPS-2026]-RewardFlow-Sokoban-Training-Logs--VmlldzoxODQxMzQ5Nw==) |
+| RewardFlow | Search (7 datasets) | Qwen2.5-3B-Instruct | 44.3% | [![W&B](https://img.shields.io/badge/W%26B-view-FFBE00?logo=wandb)](https://forge.coreweave.com/wandb/TMARS/rewardflow_neurips2026_release_logs_20261206/reports/[NeurIPS-2026]-RewardFlow-Search-Training-Logs--VmlldzoxODQxMzQ5OA==) |
+| RewardFlow | Search (7 datasets) | Qwen2.5-7B-Instruct | 49.1% | [![W&B](https://img.shields.io/badge/W%26B-view-FFBE00?logo=wandb)](https://forge.coreweave.com/wandb/TMARS/rewardflow_neurips2026_release_logs_20261206/reports/[NeurIPS-2026]-RewardFlow-Search-Training-Logs--VmlldzoxODQxMzQ5OA==) |
 
 ALFWorld, WebShop and Sokoban report success rates. Their mean ± std is across
 three inference seeds at fixed checkpoints. Search reports the unweighted mean
 answer accuracy across seven datasets. Benchmark settings are detailed in the paper.
 
-The W&B buttons open task-level training workspaces containing runs for the listed
-model sizes. W&B project access is required to view these logs.
+The W&B buttons open shareable training-log reports organized by task and model.
+Each report identifies the source runs and settings, keeping individual training
+attempts and ablations separate. The curves show recorded training and validation
+measurements; the table reports the paper's checkpoint evaluation results.
 
 # Installation
 
