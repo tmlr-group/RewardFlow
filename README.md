@@ -1,3 +1,16 @@
+
+
+
+
+```bash
+export CUDA_VISIBLE_DEVICES=0,1
+bash examples/rewardflow_trainer/run_alfworld.sh
+```
+
+
+
+---
+
 <p align="center">
     <img src="./docs/gigpo/logo-verl-agent.png" alt="logo" width="55%">
 </p>

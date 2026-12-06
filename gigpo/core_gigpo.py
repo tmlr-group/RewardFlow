@@ -365,11 +365,11 @@ def step_norm_reward(step_rewards: torch.Tensor,
 
         for idx in id2score:
             if len(id2score[idx]) == 1:
-                id2mean[idx] = torch.mean(torch.stack(id2score[idx]))
+                id2mean[idx] = torch.mean(torch.tensor(id2score[idx]))
                 id2std[idx] = torch.tensor(1.0)
             elif len(id2score[idx]) > 1:
-                id2mean[idx] = torch.mean(torch.stack(id2score[idx]))
-                id2std[idx] = torch.std(torch.stack(id2score[idx]))
+                id2mean[idx] = torch.mean(torch.tensor(id2score[idx]))
+                id2std[idx] = torch.std(torch.tensor([id2score[idx]]))
             else:
                 print(f"id2score: {id2score}")
                 print(f"len(id2score[idx]): {len(id2score[idx])}")
