@@ -1,6 +1,5 @@
 <h3 align="center">
-<b>RewardFlow: Can Action-Level Reward Be Estimated from<br>State-Graph Topology in Agentic RL?</b><br>
-<b>NeurIPS 2026</b>
+<b>[NeurIPS 2026] RewardFlow: Can Action-Level Reward Be Estimated from<br>State-Graph Topology in Agentic RL?</b>
 </h3>
 
 <p align="center">
@@ -54,11 +53,9 @@ process reward model or manual action-level annotations.
 - [Run Examples](#run-examples)
   - [RL Training](#rl-training)
   - [Evaluate the step-150 checkpoint](#evaluate-the-step-150-checkpoint)
-- [FAQ](#faq)
 - [Contributing](#contributing)
 - [Acknowledgement](#acknowledgement)
 - [Citation](#citation)
-- [Star History](#star-history)
 
 # RewardFlow Overview
 
@@ -326,27 +323,6 @@ This evaluates inference seeds 0, 1 and 2 on `eval_in_distribution`, using 128
 tasks, one sampled trajectory per task and temperature 0.4. It performs
 validation only and saves a separate console log for each seed.
 
-# FAQ
-
-## Where are the prompts and interaction history defined?
-
-Task prompts are in [agent_system/environments/prompts/](agent_system/environments/prompts/).
-Interaction history is managed by [memory.py](agent_system/memory/memory.py)
-and assembled in [env_manager.py](agent_system/environments/env_manager.py).
-Changing prompts, memory or state representations changes the training protocol;
-keep the reference settings when reproducing the historical result.
-
-## Why does the ALFWorld launcher prepare placeholder data?
-
-ALFWorld supplies task instructions and observations through the environment.
-The launcher prepares the text-modality placeholder files expected by the trainer.
-The reference profile uses 16 training rows and 128 validation rows. Search tasks
-instead use the [processed task dataset](examples/data_preprocess/preprocess_search_r1_dataset.py).
-
-## Which configuration should I use for reproduction?
-
-
-
 # Contributing
 
 We welcome contributions to RewardFlow. Please open an [issue](https://github.com/tmlr-group/RewardFlow/issues) or submit a pull request. For questions, contact [Xiao Feng](mailto:contributor-066@users.noreply.github.com).
@@ -368,7 +344,3 @@ If you find RewardFlow useful, please cite our paper:
   url={https://arxiv.org/abs/2603.18859}
 }
 ```
-
-# Star History
-
-[![Star History Chart](https://api.star-history.com/svg?repos=tmlr-group/RewardFlow&type=Date)](https://www.star-history.com/#tmlr-group/RewardFlow&Date)
