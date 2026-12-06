@@ -111,16 +111,9 @@ Results reported in the [paper](https://arxiv.org/abs/2603.18859):
 | RewardFlow | Search (7 datasets) | Qwen2.5-3B-Instruct | 44.3% | [![W&B](https://img.shields.io/badge/W%26B-view-FFBE00?logo=wandb)](https://forge.coreweave.com/wandb/TMARS/rewardflow_neurips2026_main_logs_20261206/reports/[NeurIPS-2026]-RewardFlow-Search-Main-Experiment-Logs--VmlldzoxODQxMzY3NQ==) |
 | RewardFlow | Search (7 datasets) | Qwen2.5-7B-Instruct | 49.1% | [![W&B](https://img.shields.io/badge/W%26B-view-FFBE00?logo=wandb)](https://forge.coreweave.com/wandb/TMARS/rewardflow_neurips2026_main_logs_20261206/reports/[NeurIPS-2026]-RewardFlow-Search-Main-Experiment-Logs--VmlldzoxODQxMzY3NQ==) |
 
-ALFWorld, WebShop and Sokoban report success rates; Search reports the
-unweighted mean answer accuracy across seven QA datasets. Mean ± std values
-reproduce the paper's three recorded evaluation results, including retained
-training-time seed-0 validation where used. They are not training-seed averages.
-
-The W&B reports contain only the main-experiment training sources, with original
-run IDs and measurements up to the selected paper checkpoint. See the
-[run-to-result mapping](docs/rewardflow/main_results.md) for evaluation sources
-and remaining provenance limits. WebShop-3B uses `ffnch00t` as its training-log
-reference, with the paper-reported result retained in the table.
+ALFWorld, WebShop and Sokoban report success rates. Search reports the
+unweighted mean answer accuracy across seven QA datasets. The W&B links
+provide training logs for the main experiments.
 
 # Installation
 
