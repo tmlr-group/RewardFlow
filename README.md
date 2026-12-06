@@ -96,15 +96,27 @@ Code: [advantage estimation](rewardflow/core_rewardflow.py),
 
 # Results
 
-ALFWorld success rates with Qwen2.5-3B-Instruct:
+Results reported in the [paper](https://arxiv.org/abs/2603.18859):
 
-| Method | Discount | ALFWorld success |
-| --- | --- | --- |
-| GiGPO | 0.95 | 75.2% ± 1.6% |
-| RewardFlow | 0.9 | **82.8% ± 0.7%** |
+| Algorithm | Task | Model | Success / Accuracy (Paper) | Training Log |
+| --- | --- | --- | --- | --- |
+| RewardFlow | ALFWorld | Qwen2.5-1.5B-Instruct | 62.8% ± 1.8% | [![W&B](https://img.shields.io/badge/W%26B-view-FFBE00?logo=wandb)](https://wandb.ai/TMARS/verl_agent_alfworld/workspace) |
+| RewardFlow | ALFWorld | Qwen2.5-3B-Instruct | 75.5% ± 3.2% | [![W&B](https://img.shields.io/badge/W%26B-view-FFBE00?logo=wandb)](https://wandb.ai/TMARS/verl_agent_alfworld/workspace) |
+| RewardFlow | ALFWorld | Qwen2.5-7B-Instruct | 84.6% ± 4.5% | [![W&B](https://img.shields.io/badge/W%26B-view-FFBE00?logo=wandb)](https://wandb.ai/TMARS/verl_agent_alfworld/workspace) |
+| RewardFlow | WebShop | Qwen2.5-1.5B-Instruct | 66.4% ± 5.9% | [![W&B](https://img.shields.io/badge/W%26B-view-FFBE00?logo=wandb)](https://wandb.ai/TMARS/verl_agent_webshop/workspace) |
+| RewardFlow | WebShop | Qwen2.5-3B-Instruct | 62.7% ± 3.2% | [![W&B](https://img.shields.io/badge/W%26B-view-FFBE00?logo=wandb)](https://wandb.ai/TMARS/verl_agent_webshop/workspace) |
+| RewardFlow | WebShop | Qwen2.5-7B-Instruct | 74.7% ± 3.0% | [![W&B](https://img.shields.io/badge/W%26B-view-FFBE00?logo=wandb)](https://wandb.ai/TMARS/verl_agent_webshop/workspace) |
+| RewardFlow | Sokoban [6x6] | Qwen2.5-VL-3B-Instruct | 49.5% ± 1.2% | [![W&B](https://img.shields.io/badge/W%26B-view-FFBE00?logo=wandb)](https://wandb.ai/TMARS/verl_agent_sokoban/workspace) |
+| RewardFlow | Sokoban [6x6] | Qwen2.5-VL-7B-Instruct | 67.4% ± 4.5% | [![W&B](https://img.shields.io/badge/W%26B-view-FFBE00?logo=wandb)](https://wandb.ai/TMARS/verl_agent_sokoban/workspace) |
+| RewardFlow | Search (7 datasets) | Qwen2.5-3B-Instruct | 44.3% | [![W&B](https://img.shields.io/badge/W%26B-view-FFBE00?logo=wandb)](https://wandb.ai/TMARS/verl_agent_search/workspace) |
+| RewardFlow | Search (7 datasets) | Qwen2.5-7B-Instruct | 49.1% | [![W&B](https://img.shields.io/badge/W%26B-view-FFBE00?logo=wandb)](https://wandb.ai/TMARS/verl_agent_search/workspace) |
 
-Each method uses one training seed. Results report the mean and population
-standard deviation across inference seeds 0, 1 and 2, with 128 tasks per seed.
+ALFWorld, WebShop and Sokoban report success rates. Their mean ± std is across
+three inference seeds at fixed checkpoints. Search reports the unweighted mean
+answer accuracy across seven datasets. Benchmark settings are detailed in the paper.
+
+The W&B buttons open task-level training workspaces containing runs for the listed
+model sizes. W&B project access is required to view these logs.
 
 # Installation
 
