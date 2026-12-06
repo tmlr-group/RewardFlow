@@ -16,7 +16,6 @@
 import torch
 import numpy as np
 import random
-from collections import defaultdict
 from typing import List, Tuple, Dict
 import math
 from PIL import Image
@@ -51,10 +50,7 @@ def are_similar(a: str, b: str, threshold: float = 0.95) -> bool:
         bool: True if similarity >= threshold.
     """
     if not isinstance(a, str) or not isinstance(b, str):
-        raise ValueError(
-            "Only text-based observations are supported for similarity-based "
-            "state grouping."
-        )
+        raise ValueError("Only text-based observations are supported for similarity-based GiGPO in this version.")
     return SequenceMatcher(None, a, b).ratio() >= threshold
 
 
@@ -157,16 +153,8 @@ def adjust_batch(config, data: DataProto, mode="copy") -> DataProto:
         del data
     elif mode == "copy":
         to_add = size_divisor - remainder
-        # Copies exist only to satisfy parallel batch divisibility. Mark them so
-        # they cannot change RewardFlow group statistics or contribute gradient.
-        data.batch["is_batch_padding"] = torch.zeros(
-            bs, dtype=torch.bool, device=data.batch["input_ids"].device
-        )
-        dup_indices = np.random.choice(bs, to_add, replace=to_add > bs)
+        dup_indices = np.random.choice(bs, to_add, replace=False)
         dup_proto = data.select_idxs(dup_indices)
-        dup_proto.batch["is_batch_padding"] = torch.ones(
-            to_add, dtype=torch.bool, device=dup_proto.batch["input_ids"].device
-        )
 
         adjusted_batch = DataProto.concat([data, dup_proto])
     else:
@@ -250,57 +238,29 @@ def extract_unique_states(state_list, use_similarity=False, similarity_threshold
         return unique_state_list, state_to_idx, idx_to_state
 
     else:
-        if not 0.0 <= similarity_threshold <= 1.0:
-            raise ValueError(
-                "similarity_threshold must be within [0.0, 1.0], got "
-                f"{similarity_threshold}"
-            )
-        all_states = [
-            step["state"]
-            for trajectory in state_list
-            for step in trajectory
-        ]
-        if any(not isinstance(state, str) for state in all_states):
-            raise ValueError(
-                "Only text-based observations are supported for similarity-based "
-                "state grouping."
-            )
+        clusters = []
 
-        # Similarity is not transitive, so the former first-representative
-        # algorithm produced different clusters after a rollout permutation.
-        # Build the threshold graph and use its connected components, which
-        # gives a deterministic equivalence closure for the same state set.
-        unique_states = sorted(set(all_states))
-        parent = list(range(len(unique_states)))
+        all_states = []
+        for traj in state_list:
+            for step in traj:
+                all_states.append(step['state'])
 
-        def find(item):
-            while parent[item] != item:
-                parent[item] = parent[parent[item]]
-                item = parent[item]
-            return item
+        for state_arr in all_states:
+            if not clusters:
+                clusters.append([state_arr])
+                continue
 
-        def union(left, right):
-            left_root = find(left)
-            right_root = find(right)
-            if left_root != right_root:
-                parent[right_root] = left_root
+            found_cluster = False
+            for cluster in clusters:
+                # Check similarity with the representative of the cluster (the first element)
+                if are_similar(state_arr, cluster[0], similarity_threshold):
+                    cluster.append(state_arr)
+                    found_cluster = True
+                    break
 
-        for left in range(len(unique_states)):
-            for right in range(left + 1, len(unique_states)):
-                if are_similar(
-                    unique_states[left],
-                    unique_states[right],
-                    similarity_threshold,
-                ):
-                    union(left, right)
-
-        component_by_root = defaultdict(list)
-        for state_idx, state in enumerate(unique_states):
-            component_by_root[find(state_idx)].append(state)
-        clusters = sorted(
-            (sorted(component) for component in component_by_root.values()),
-            key=lambda component: component[0],
-        )
+            # If not found cluster, create a new one
+            if not found_cluster:
+                clusters.append([state_arr])
 
         unique_state_list = clusters
 
@@ -360,3 +320,4 @@ def get_personalization(flat_unique_trajectory):
     if sum(reward_dict.values()) == 0:
         return None
     return reward_dict
+

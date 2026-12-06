@@ -284,40 +284,6 @@ class TrajectoryCollector:
         )
         return gen_batch_output
 
-    @staticmethod
-    def _append_terminal_boundary_rows(
-        total_batch_list: List[List[Dict]],
-        final_obs: Dict,
-    ) -> None:
-        """Make the final transition explicit for RewardFlow graph construction.
-
-        Each collected row represents a pre-action state and stores the reward
-        produced by that action. Environment-specific state preprocessing needs
-        the corresponding next state to turn the last action into a graph edge.
-        Normally a later inactive rollout row supplies it, but that row does not
-        exist when all environments finish together or the rollout hits
-        ``max_steps``. Append an inactive boundary row only in that case.
-        """
-        final_anchor_obs = final_obs.get("anchor")
-        if final_anchor_obs is None:
-            raise ValueError("RewardFlow requires final_obs['anchor']")
-        if len(final_anchor_obs) != len(total_batch_list):
-            raise ValueError(
-                "RewardFlow final observation batch does not match trajectories: "
-                f"{len(final_anchor_obs)} != {len(total_batch_list)}"
-            )
-
-        for trajectory_idx, trajectory in enumerate(total_batch_list):
-            if not trajectory or not trajectory[-1]["active_masks"]:
-                continue
-
-            terminal_row = dict(trajectory[-1])
-            terminal_row["anchor_obs"] = final_anchor_obs[trajectory_idx]
-            terminal_row["active_masks"] = False
-            terminal_row["rewards"] = 0.0
-            terminal_row["is_rewardflow_terminal_boundary"] = True
-            trajectory.append(terminal_row)
-
     def vanilla_multi_turn_loop(
             self,
             gen_batch: DataProto, 
@@ -397,22 +363,13 @@ class TrajectoryCollector:
             batch = batch.union(batch_output)
             
             text_actions = self.tokenizer.batch_decode(batch.batch['responses'], skip_special_tokens=True)
+            
+            next_obs, rewards, dones, infos = envs.step(text_actions)
 
-            # Match verl-agent: inventory belongs to the pre-action state, so it
-            # must be queried before executing the model action.
+            # Get inventory state for alfworld
             if self.config.env.env_name == "alfworld/AlfredTWEnv":
                 inventory_obs, _, _, _ = envs.step(["inventory" for _ in range(batch_size)])
                 batch.non_tensor_batch["inventory_state"] = inventory_obs['anchor']
-
-            next_obs, rewards, dones, infos = envs.step(text_actions)
-
-            # Match verl-agent's RewardFlow rollout contract.
-            if isinstance(rewards, np.ndarray):
-                rewards = np.where(rewards < 0, 0, rewards)
-            else:
-                rewards = np.asarray(
-                    [reward if reward >= 0 else 0 for reward in rewards]
-                )
 
             if len(rewards.shape) == 2:
                 rewards = rewards.squeeze(1)
@@ -435,7 +392,6 @@ class TrajectoryCollector:
             assert len(rewards) == batch_size, f"env should return rewards for all environments, got {len(rewards)} rewards for {batch_size} environments"
             batch.non_tensor_batch['rewards'] = torch_to_numpy(rewards, is_object=True)
             batch.non_tensor_batch['active_masks'] = torch_to_numpy(active_masks, is_object=True)
-            batch.non_tensor_batch['infos'] = infos
             
             # Update episode lengths for active environments
             batch_list: list[dict] = to_list_of_dict(batch)
@@ -460,9 +416,6 @@ class TrajectoryCollector:
                     episode_rewards=episode_rewards, 
                     episode_lengths=episode_lengths,
                     )
-
-        if self.config.algorithm.adv_estimator == "rewardflow":
-            self._append_terminal_boundary_rows(total_batch_list, obs)
         
         return total_batch_list, episode_rewards, episode_lengths, success, traj_uid, tool_callings
     
@@ -578,10 +531,6 @@ class TrajectoryCollector:
         assert len(total_batch_list) == len(total_traj_uid)
         assert len(total_batch_list) == len(totoal_tool_callings)
         
-        # import pickle
-        # with open("/path/to/saves/total_batch_list_webshop.pkl", "wb") as f:
-        #     pickle.dump(total_batch_list, f)
-        # raise Exception("Stop here")
 
         rewardflow_start_time = time.time()
         if self.config.algorithm.adv_estimator == "rewardflow" and is_train:

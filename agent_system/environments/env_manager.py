@@ -339,31 +339,11 @@ class AlfWorldEnvironmentManager(EnvironmentManagerBase):
         response_idx = 0
 
         for i, traj in enumerate(total_batch_list):
-            task = traj[0]['infos'].get('extra.gamefile', '')
-            if "two" in task:
-                state_seq, action_seq = self._preprocess_pick_two_traj(
-                    traj,
-                    i,
-                    response_map,
-                    patterns,
-                    state_template,
-                    object_state_template,
-                    success_state,
-                )
-                for j, entry in enumerate(state_seq):
-                    if j < len(traj):
-                        total_batch_list[i][j]['anchor_obs'] = entry['state']
-                raw_state_list.append(state_seq)
-                raw_action_list.append(action_seq)
-                total_state_list.append({})
-                continue
-
-            state_to_object_dict = {
+            object_state_dict = {
                 "cool": set(),
                 "heat": set(),
                 "clean": set(),
             }
-            object_to_state_dict = {}
 
             initial_state = state_template.format(traj[0]['anchor_obs'], traj[0]['inventory_state'])
             state_seq = [{
@@ -377,20 +357,13 @@ class AlfWorldEnvironmentManager(EnvironmentManagerBase):
 
             for j in range(1, len(traj)):
                 if not traj[j]['active_masks']:
-                    previous_info = traj[j - 1].get('infos', {})
-                    is_success = (
-                        bool(previous_info['won'])
-                        if 'won' in previous_info
-                        else traj[j - 1]['rewards'] > 0
-                    )
-                    terminal_state = success_state if is_success else traj[j]['anchor_obs']
                     state_seq.append({
-                        "state": terminal_state,
+                        "state": success_state,
                         "reward": traj[j-1]['rewards'],
                         "active_masks": traj[j-1]['active_masks']
                     })
 
-                    total_batch_list[i][j]['anchor_obs'] = terminal_state
+                    total_batch_list[i][j]['anchor_obs'] = success_state
                     action_seq.append(response_map.get((i, j-1, True), ""))
                     break
 
@@ -408,17 +381,16 @@ class AlfWorldEnvironmentManager(EnvironmentManagerBase):
                 # update object state
                 if current_obj and current_action:
                     # remove from other states
-                    for other_action in state_to_object_dict:
+                    for other_action in object_state_dict:
                         if other_action != current_action:
-                            state_to_object_dict[other_action].discard(current_obj)
-                    state_to_object_dict[current_action].add(current_obj)
-                    object_to_state_dict[current_obj] = current_action
+                            object_state_dict[other_action].discard(current_obj)
+                    object_state_dict[current_action].add(current_obj)
 
                 # process inventory state
                 inventory_state = traj[j]['inventory_state']
 
-                # Preserve prior heat/cool/clean attributes for later states.
-                if object_to_state_dict:
+                # optimize string processing: only replace when needed
+                if current_obj and current_action:
                     # remove "a " prefix
                     inventory_state_no_a = patterns['a_prefix'].sub(r"\1", inventory_state)
                     objects = patterns['object'].findall(inventory_state_no_a)
@@ -426,7 +398,7 @@ class AlfWorldEnvironmentManager(EnvironmentManagerBase):
                     if objects:
                         # use dictionary to optimize state matching
                         obj_state_map = {}
-                        for action_key, obj_set in state_to_object_dict.items():
+                        for action_key, obj_set in object_state_dict.items():
                             for obj in obj_set:
                                 obj_state_map[obj] = action_key
 
@@ -455,150 +427,10 @@ class AlfWorldEnvironmentManager(EnvironmentManagerBase):
                 action_seq.append(response_map.get((i, j-1, False), ""))
 
             # convert set to list, ensure data structure consistency
-            total_state_list.append({k: list(v) for k, v in state_to_object_dict.items()})
+            total_state_list.append({k: list(v) for k, v in object_state_dict.items()})
             raw_state_list.append(state_seq)
             raw_action_list.append(action_seq)
         print("end state_preprocess")
-        return raw_state_list, raw_action_list
-
-    @staticmethod
-    def _parse_alfworld_gamefile(path: str):
-        """Extract key object and receptacle from a pick-two gamefile path."""
-        from pathlib import Path as _Path
-
-        folder = _Path(path).parts[-3]
-        parts = folder.split('-')
-        camel_parts = [part for part in parts if re.match(r'^[A-Z][a-zA-Z]+$', part) and part != 'None']
-        return camel_parts[0], camel_parts[1]
-
-    @staticmethod
-    def _preprocess_pick_two_traj(
-        traj,
-        traj_idx,
-        response_map,
-        patterns,
-        state_template,
-        object_state_template,
-        success_state,
-    ):
-        """Match verl-agent's marker-aware pick-two state preprocessing."""
-        task = traj[0]['infos'].get('extra.gamefile', '')
-        key_object, key_place = AlfWorldEnvironmentManager._parse_alfworld_gamefile(task)
-        key_object_lower = key_object.lower()
-        key_place_lower = key_place.lower()
-        place_pattern = re.compile(
-            rf"You move the ({re.escape(key_object_lower)} \d+) to the ({re.escape(key_place_lower)} \d+)",
-            re.IGNORECASE,
-        )
-
-        state_to_object_dict = {"cool": set(), "heat": set(), "clean": set()}
-        object_to_state_dict = {}
-        first_placed = False
-        place_marker = ""
-
-        initial_state = state_template.format(traj[0]['anchor_obs'], traj[0]['inventory_state'])
-        state_seq = [{"state": initial_state, "reward": 0, "active_masks": traj[0]['active_masks']}]
-        action_seq = []
-
-        for j in range(1, len(traj)):
-            if not traj[j]['active_masks']:
-                previous_info = traj[j - 1].get('infos', {})
-                is_success = (
-                    bool(previous_info['won'])
-                    if 'won' in previous_info
-                    else traj[j - 1]['rewards'] > 0
-                )
-                terminal_state = success_state if is_success else traj[j]['anchor_obs']
-                state_seq.append({
-                    "state": terminal_state,
-                    "reward": traj[j - 1]['rewards'],
-                    "active_masks": traj[j - 1]['active_masks'],
-                })
-                action_seq.append(response_map.get((traj_idx, j - 1, True), ""))
-                break
-
-            anchor_obs = traj[j]['anchor_obs']
-            current_obj = current_action = None
-            for action_key, pattern in [
-                ('cool', patterns['cool']),
-                ('heat', patterns['heat']),
-                ('clean', patterns['clean']),
-            ]:
-                match = pattern.search(anchor_obs)
-                if match:
-                    current_obj, current_action = match.group(1), action_key
-                    break
-            if current_obj and current_action:
-                for other in state_to_object_dict:
-                    if other != current_action:
-                        state_to_object_dict[other].discard(current_obj)
-                state_to_object_dict[current_action].add(current_obj)
-                object_to_state_dict[current_obj] = current_action
-
-            if not first_placed:
-                match = place_pattern.search(anchor_obs)
-                if match:
-                    first_placed = True
-                    place_marker = f"[{match.group(1)} is in the {match.group(2)}]"
-
-            inventory_state = traj[j]['inventory_state']
-            if object_to_state_dict:
-                inventory_state_no_a = patterns['a_prefix'].sub(r"\1", inventory_state)
-                objects = patterns['object'].findall(inventory_state_no_a)
-                if objects:
-                    obj_state_map = {
-                        obj: action_key
-                        for action_key, obj_set in state_to_object_dict.items()
-                        for obj in obj_set
-                    }
-                    replace_map = {
-                        obj: object_state_template.format(obj, obj_state_map[obj])
-                        for obj in objects
-                        if obj in obj_state_map
-                    }
-                    if replace_map:
-                        inventory_state = patterns['object'].sub(
-                            lambda match, mapping=replace_map: mapping.get(match.group(0), match.group(0)),
-                            inventory_state_no_a,
-                        )
-            traj[j]['inventory_state'] = inventory_state
-
-            current_state = state_template.format(anchor_obs, inventory_state)
-            if place_marker:
-                current_state = current_state + " " + place_marker
-            state_seq.append({
-                "state": current_state,
-                "reward": traj[j - 1]['rewards'],
-                "active_masks": traj[j - 1]['active_masks'],
-            })
-            action_seq.append(response_map.get((traj_idx, j - 1, False), ""))
-
-        return state_seq, action_seq
-
-    def general_state_preprocess(self, total_batch_list, tokenizer):
-        raw_state_list = []
-        raw_action_list = []
-        for traj in total_batch_list:
-            state_seq = [{
-                "state": traj[0]['anchor_obs'],
-                "reward": 0,
-                "active_masks": traj[0]['active_masks'],
-            }]
-            action_seq = []
-            for j in range(1, len(traj)):
-                state_seq.append({
-                    "state": traj[j]['anchor_obs'],
-                    "reward": traj[j - 1]['rewards'],
-                    "active_masks": traj[j - 1]['active_masks'],
-                })
-                raw_response = tokenizer.decode(traj[j - 1]['responses'])
-                action, valid = self.projection_f([raw_response], self.envs.get_admissible_commands)
-                action_seq.append(str(action[0]))
-                if not traj[j]['active_masks']:
-                    break
-            raw_state_list.append(state_seq)
-            raw_action_list.append(action_seq)
-        print("end general_state_preprocess")
         return raw_state_list, raw_action_list
 
     def clean_trajectory(self, trajectory, idx_to_state):
@@ -606,18 +438,6 @@ class AlfWorldEnvironmentManager(EnvironmentManagerBase):
         # 2. look
         # 3. examine
         # 4. invalid action (next state is Nothing happens)
-        def cluster_contains_text(state_idx, text):
-            state_or_cluster = idx_to_state[state_idx]
-            candidates = (
-                state_or_cluster
-                if isinstance(state_or_cluster, list)
-                else [state_or_cluster]
-            )
-            return any(
-                isinstance(candidate, str) and text in candidate
-                for candidate in candidates
-            )
-
         cleaned_trajectory = []
         for i in range(len(trajectory)):
             cleaned_trajectory.append([])
@@ -625,13 +445,13 @@ class AlfWorldEnvironmentManager(EnvironmentManagerBase):
             j = 0
             while j < len(trajectory[i]):
                 from_state, action, to_state, from_reward, to_reward = trajectory[i][j]
-                if action in ["inventory", "look"] or "examine" in action or cluster_contains_text(to_state, "Nothing happens") or from_state == to_state:
+                if action in ["inventory", "look"] or "examine" in action or "Nothing happens" in idx_to_state[to_state] or from_state == to_state:
                     cur_from_state = from_state
                     # find next valid action
                     while j < len(trajectory[i]):
                         from_state, action, to_state, from_reward, to_reward = trajectory[i][j]
                         # check if current from_state (cur_from_state) and to_state are the same
-                        if action in ["inventory", "look"] or "examine" in action or cluster_contains_text(to_state, "Nothing happens") or cur_from_state == to_state:
+                        if action in ["inventory", "look"] or "examine" in action or "Nothing happens" in idx_to_state[to_state] or cur_from_state == to_state:
                             j += 1
                         else:
                             cleaned_trajectory[i].append((cur_from_state, action, to_state, from_reward, to_reward))
