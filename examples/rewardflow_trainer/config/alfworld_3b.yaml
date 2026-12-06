@@ -1,4 +1,4 @@
-# ICML rebuttal ALFWorld-3B resolved protocol; see README.md for provenance.
+# ALFWorld training configuration for Qwen2.5-3B-Instruct.
 actor_rollout_ref:
   actor:
     checkpoint:

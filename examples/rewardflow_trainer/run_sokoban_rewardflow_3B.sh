@@ -14,7 +14,7 @@ val_data_size=128
 group_size=8
 
 project_name=verl_agent_sokoban
-experiment_name=rewardflow_qwen2.5_vl_3b
+experiment_name=rewardflow_qwen2.5_vl_3b_sokoban
 default_local_dir=${REWARDFLOW_CHECKPOINT_ROOT:-$PWD/checkpoints}/${project_name}/${experiment_name}
 
 # We only use data preparation to indicate the modality and the data size.

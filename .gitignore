@@ -132,3 +132,5 @@ data/
 .tmp
 *ports
 
+# Local development plans
+.planning/
