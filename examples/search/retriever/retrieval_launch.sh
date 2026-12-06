@@ -1,4 +1,4 @@
-save_path=/path/to//data/searchR1
+save_path=${REWARDFLOW_SEARCH_DATA_DIR:-$HOME/data/searchR1}
 
 index_file=$save_path/e5_Flat.index
 corpus_file=$save_path/wiki-18.jsonl

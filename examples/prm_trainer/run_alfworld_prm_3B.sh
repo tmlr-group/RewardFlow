@@ -11,7 +11,7 @@ mode="mean_std_norm" # "mean_norm" or "mean_std_norm"
 
 project_name=verl_agent_alfworld
 experiment_name=prm_grpo_qwen2.5_3b_alfworld
-default_local_dir=/path/to/checkpoints/${project_name}/${experiment_name}
+default_local_dir=${REWARDFLOW_CHECKPOINT_ROOT:-$PWD/checkpoints}/${project_name}/${experiment_name}
 
 # We only use data preparation to indicate the modality and the data size.
 python3 -m examples.data_preprocess.prepare \

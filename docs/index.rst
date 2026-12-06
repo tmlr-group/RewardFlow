@@ -158,4 +158,3 @@ If possible, please add CI test(s) for your new feature:
 2. Add related path patterns to the ``paths`` section if not already included.
 3. Minimize the workload of the test script(s) (see existing scripts for examples).
 
-We are HIRING! Send us an `email <mailto:contributor-068@users.noreply.github.com>`_ if you are interested in internship/FTE opportunities in MLSys/LLM reasoning/multimodal alignment.
