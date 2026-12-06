@@ -11,7 +11,7 @@ group_size=8
 mode="mean_norm" # "mean_norm" or "mean_std_norm"
 
 project_name=verl_agent_sokoban
-experiment_name=prm_grpo_qwen2.5_vl_3b
+experiment_name=prm_grpo_qwen2.5_vl_3b_sokoban
 default_local_dir=/path/to/checkpoints/${project_name}/${experiment_name}
 
 # We only use data preparation to indicate the modality and the data size.

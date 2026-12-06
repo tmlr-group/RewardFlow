@@ -283,7 +283,8 @@ bash examples/rewardflow_trainer/run_alfworld.sh
 | GPUs / tensor parallelism | 2 / 2 |
 
 The [training launcher](examples/rewardflow_trainer/run_alfworld_rewardflow_3B.sh)
-loads the default configuration. Pass Hydra overrides to customize settings,
+loads the [ALFWorld configuration](examples/rewardflow_trainer/config/alfworld_3b.yaml).
+Pass Hydra overrides to customize settings,
 for example to select an output path:
 
 ```bash
@@ -307,15 +308,7 @@ bash examples/rewardflow_trainer/run_search.sh
 
 ```bash
 export REWARDFLOW_EVAL_CHECKPOINT=/path/to/global_step_150
-for seed in 0 1 2; do
-  bash examples/rewardflow_trainer/run_alfworld.sh \
-    env.seed="$seed" \
-    trainer.val_only=True \
-    trainer.val_before_train=True \
-    trainer.resume_mode=resume_path \
-    trainer.resume_from_path="$REWARDFLOW_EVAL_CHECKPOINT" \
-    trainer.experiment_name="rewardflow_eval_seed${seed}"
-done
+bash examples/rewardflow_trainer/eval_alfworld.sh
 ```
 
 This evaluates inference seeds 0, 1 and 2 on `eval_in_distribution`, using 128
