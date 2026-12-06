@@ -27,7 +27,7 @@ process reward model or manual action-level annotations.
 
 # News
 
-
+- **[2026] RewardFlow accepted at NeurIPS 2026!** See the [paper](https://arxiv.org/abs/2603.18859).
 
 # Quick Feature Summary
 
@@ -37,7 +37,7 @@ process reward model or manual action-level annotations.
 | Propagation | Backward reward propagation from observed successful states |
 | Policy optimization | Action-level advantages complement trajectory-level advantages |
 | Benchmarks | ALFWorld, WebShop, Sokoban and search tasks |
-| Reference reproduction | Qwen2.5-3B-Instruct on ALFWorld, 150 updates |
+| Example configuration | Qwen2.5-3B-Instruct on ALFWorld, 150 updates |
 
 # Table of Contents
 
@@ -96,27 +96,15 @@ Code: [advantage estimation](rewardflow/core_rewardflow.py),
 
 # Results
 
-The recovered ALFWorld-3B checkpoint evaluations report:
+ALFWorld success rates with Qwen2.5-3B-Instruct:
 
-| Method | ALFWorld success |
-| --- | --- |
-| GiGPO | 75.2% ± 1.6% |
-| RewardFlow | **82.8% ± 0.7%** |
+| Method | Discount | ALFWorld success |
+| --- | --- | --- |
+| GiGPO | 0.95 | 75.2% ± 1.6% |
+| RewardFlow | 0.9 | **82.8% ± 0.7%** |
 
-These are historical results from one training seed per method. The variation
-is the population standard deviation across inference seeds 0, 1 and 2, each
-evaluated on 128 tasks. The recorded discounts are 0.95 for GiGPO and 0.9 for
-RewardFlow; this table is not a same-estimator or same-preprocessing ablation.
-No new training result is implied by preparing this release.
-
-
-
-
-
-Verify source identity and run the lightweight release checks without loading
-a model or starting training:
-
-
+Each method uses one training seed. Results report the mean and population
+standard deviation across inference seeds 0, 1 and 2, with 128 tasks per seed.
 
 # Installation
 
@@ -133,9 +121,6 @@ pip install flash-attn --no-build-isolation
 
 The editable installation uses the dependency ranges in [setup.py](setup.py).
 Choose PyTorch and FlashAttention builds compatible with your CUDA installation.
-An exact package lock for the historical training environment is unavailable;
-the [reproduction notes](examples/rewardflow_trainer/config/README.md) record that limitation.
-These instructions have not been validated by a new GPU training run.
 
 ## Install Supported Environments
 
@@ -183,9 +168,8 @@ Or you may need to manually download the files.
 
 After WebShop is installed, return to the repository root and install the
 training dependencies using the **Install RewardFlow** instructions in the
-Python-compatible environment selected for this recipe. The WebShop recipe
-requires a separate dependency compatibility check; the ALFWorld reproduction
-profile does not establish its performance or environment compatibility.
+Python-compatible environment selected for this recipe. Ensure that the
+WebShop and training dependencies are compatible with that Python version.
 
 ---
 
@@ -233,15 +217,14 @@ Download the index:
 ```bash
 conda activate retriever
 
-local_dir=/path/to/data/searchR1
+local_dir="$HOME/data/searchR1"
 python examples/search/searchr1_download.py --local_dir $local_dir
 cat $local_dir/part_* > $local_dir/e5_Flat.index
 gzip -d $local_dir/wiki-18.jsonl.gz
 ```
 
 Set `save_path` in [retrieval_launch.sh](examples/search/retriever/retrieval_launch.sh)
-to the index directory before launching; the historical script contains a
-machine-specific default.
+to the directory containing the downloaded index and corpus before launching.
 
 Start the local flat e5 retrieval server:
 ```bash
@@ -269,16 +252,15 @@ pip install gym_sokoban==0.0.6
 
 RewardFlow training scripts are in [examples/rewardflow_trainer/](examples/rewardflow_trainer/).
 
-The reference entry point uses Qwen2.5-3B-Instruct with the recovered training
-protocol. It prepares the placeholder data files before starting training;
-ALFWorld supplies the actual tasks.
+The ALFWorld entry point trains Qwen2.5-3B-Instruct. It prepares the
+placeholder data files before starting training; ALFWorld supplies the actual tasks.
 
 ```bash
 export CUDA_VISIBLE_DEVICES=0,1
 bash examples/rewardflow_trainer/run_alfworld.sh
 ```
 
-| Setting | Reference value |
+| Setting | Default value |
 | --- | --- |
 | Policy | Qwen2.5-3B-Instruct |
 | Training seed | 0 |
@@ -289,8 +271,9 @@ bash examples/rewardflow_trainer/run_alfworld.sh
 | Learning rate | 1e-6 |
 | GPUs / tensor parallelism | 2 / 2 |
 
-The full configuration is [alfworld_3b.yaml](examples/rewardflow_trainer/config/alfworld_3b.yaml).
-Hydra overrides are forwarded to the trainer, for example to select an output path:
+The [training launcher](examples/rewardflow_trainer/run_alfworld_rewardflow_3B.sh)
+loads the default configuration. Pass Hydra overrides to customize settings,
+for example to select an output path:
 
 ```bash
 bash examples/rewardflow_trainer/run_alfworld.sh \
@@ -298,13 +281,10 @@ bash examples/rewardflow_trainer/run_alfworld.sh \
 ```
 
 Set `PYTHON=/path/to/environment/bin/python` to use a specific interpreter.
-Changes to scientific settings require a separate comparison before claiming
-reproduction of the reference result.
 
 ### Other environments
 
-The paper studies ALFWorld, WebShop, Sokoban and search tasks. Other historical
-RewardFlow entry points are retained, but have not been newly performance-validated:
+Training entry points for the other benchmarks:
 
 ```bash
 bash examples/rewardflow_trainer/run_webshop.sh
@@ -316,12 +296,20 @@ bash examples/rewardflow_trainer/run_search.sh
 
 ```bash
 export REWARDFLOW_EVAL_CHECKPOINT=/path/to/global_step_150
-bash examples/rewardflow_trainer/eval_alfworld.sh
+for seed in 0 1 2; do
+  bash examples/rewardflow_trainer/run_alfworld.sh \
+    env.seed="$seed" \
+    trainer.val_only=True \
+    trainer.val_before_train=True \
+    trainer.resume_mode=resume_path \
+    trainer.resume_from_path="$REWARDFLOW_EVAL_CHECKPOINT" \
+    trainer.experiment_name="rewardflow_eval_seed${seed}"
+done
 ```
 
 This evaluates inference seeds 0, 1 and 2 on `eval_in_distribution`, using 128
 tasks, one sampled trajectory per task and temperature 0.4. It performs
-validation only and saves a separate console log for each seed.
+validation only, without optimizer updates.
 
 # Contributing
 
