@@ -325,10 +325,9 @@ If you find RewardFlow useful, please cite our paper:
 
 ```bibtex
 @inproceedings{feng2026rewardflow,
-  title={RewardFlow: Can Action-Level Reward Be Estimated from State-Graph Topology in Agentic RL?},
-  author={Xiao Feng and Bo Han and Zhanke Zhou and Jiaqi Fan and Jiangchao Yao and Ka Ho Li and Dahai Yu and Michael Kwok-Po Ng},
-  booktitle={Advances in Neural Information Processing Systems},
-  year={2026},
-  url={https://arxiv.org/abs/2603.18859}
+  title={RewardFlow: Can Action-Level Reward Be Estimated from State-Graph Topology in Agentic {RL}?},
+  author={Xiao Feng and Bo Han and Zhanke Zhou and Jiaqi Fan and Jiangchao Yao and Ka Ho Li and Dahai Yu and Michael Ng},
+  booktitle={The Fortieth Annual Conference on Neural Information Processing Systems},
+  year={2026}
 }
 ```
