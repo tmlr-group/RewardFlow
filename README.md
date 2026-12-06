@@ -119,8 +119,8 @@ training-time seed-0 validation where used. They are not training-seed averages.
 The W&B reports contain only the main-experiment training sources, with original
 run IDs and measurements up to the selected paper checkpoint. See the
 [run-to-result mapping](docs/rewardflow/main_results.md) for evaluation sources
-and remaining provenance limits. WebShop-3B combines records from two training
-runs; its report identifies both sources and the unresolved discrepancy.
+and remaining provenance limits. WebShop-3B uses `ffnch00t` as its training-log
+reference, with the paper-reported result retained in the table.
 
 # Installation
 
