@@ -317,7 +317,7 @@ validation only, without optimizer updates.
 
 # Contributing
 
-We welcome contributions to RewardFlow. Please open an [issue](https://github.com/tmlr-group/RewardFlow/issues) or submit a pull request. For questions, contact [Xiao Feng](mailto:contributor-066@users.noreply.github.com).
+We welcome contributions to RewardFlow. Please open an [issue](https://github.com/tmlr-group/RewardFlow/issues) or submit a pull request.
 
 # Acknowledgement
 

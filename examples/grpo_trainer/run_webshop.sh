@@ -10,11 +10,10 @@ group_size=8
 
 project_name=verl_agent_webshop
 experiment_name=grpo_qwen2.5_7b_20260623
-default_local_dir=/path/to/checkpoints/${project_name}/${experiment_name}
+default_local_dir=${REWARDFLOW_CHECKPOINT_ROOT:-$PWD/checkpoints}/${project_name}/${experiment_name}
 
-# Ray temp dir on /data1 (370G free) instead of the default /tmp on the nearly-full
-# root partition, which causes raylet/GCS startup timeouts on this shared machine.
-ray_tmp_dir=/path/to/ray_tmp
+# Configure a writable directory for Ray temporary files.
+ray_tmp_dir=${REWARDFLOW_RAY_TMPDIR:-${TMPDIR:-/tmp}/rewardflow-ray}
 mkdir -p "$ray_tmp_dir"
 # model_path=/data0/models/hub/models--Qwen--Qwen2.5-VL-7B-Instruct/snapshots/cc594898137f460bfe9f0759e9844b3ce807cfb5
 # model_path=/data0/models/hub/models--Qwen--Qwen2.5-VL-3B-Instruct/snapshots/66285546d2b821cf421d4f5eb2576359d3770cd3

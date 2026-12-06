@@ -49,7 +49,7 @@ a PR and include a screenshot from Wandb or other verifiable evidence.
       - fsdp
       - vllm0.8.2
       - `qwen2-7b_grpo_2_h800_fsdp_vllm <https://github.com/volcengine/verl/blob/main/examples/tuning/7b/qwen2-7b_grpo_2_h800_fsdp_vllm.sh>`_
-      - `Xiangyongan <contributor-069@users.noreply.github.com>`_
+      - Xiangyongan
       
 
 14B
@@ -74,7 +74,7 @@ a PR and include a screenshot from Wandb or other verifiable evidence.
       - fsdp
       - vllm0.8.2
       - `qwen2-14b_grpo_4_h800_fsdp_vllm <https://github.com/volcengine/verl/blob/main/examples/tuning/14b/qwen2-14b_grpo_4_h800_fsdp_vllm.sh>`_
-      - `Xiangyongan <contributor-069@users.noreply.github.com>`_
+      - Xiangyongan
 
 
 32B
@@ -99,7 +99,7 @@ a PR and include a screenshot from Wandb or other verifiable evidence.
       - megatron
       - vllm0.8.2
       - `qwen2-32b_grpo_8_h20_megatron_vllm <https://github.com/volcengine/verl/tree/main/examples/tuning/32b/qwen2_32B_grpo_8_h20_megatron_vllm.sh>`_
-      - `Xiangyongan <contributor-069@users.noreply.github.com>`_
+      - Xiangyongan
 
 70B
 ~~~
@@ -123,7 +123,7 @@ a PR and include a screenshot from Wandb or other verifiable evidence.
       - fsdp
       - vllm0.8.2
       - `qwen2-70b_grpo_32_h20_fsdp_vllm <https://github.com/volcengine/verl/blob/main/examples/tuning/70b/qwen2-70b_grpo_32_h20_fsdp_vllm.sh>`_
-      - `Xiangyongan <contributor-069@users.noreply.github.com>`_
+      - Xiangyongan
     * - MIN
       - Qwen2-70B
       - GRPO
@@ -131,7 +131,7 @@ a PR and include a screenshot from Wandb or other verifiable evidence.
       - fsdp
       - vllm0.8.3
       - `qwen2-70b_grpo_32_h800_fsdp_vllm <https://github.com/volcengine/verl/blob/main/examples/tuning/70b/qwen2-70b_grpo_32_h800_fsdp_vllm.sh>`_
-      - `Xiangyongan <contributor-069@users.noreply.github.com>`_
+      - Xiangyongan
 
 405B
 ~~~~

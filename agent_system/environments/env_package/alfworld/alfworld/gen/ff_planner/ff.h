@@ -24,7 +24,7 @@
  *        --------- PDDL2.1 level 2 :: VERSION  v 1.0 --------------
  *
  * Author: Joerg Hoffmann 2012
- * Contact: contributor-067@users.noreply.github.com
+ * Contact: see the upstream FF planner documentation.
  *
  *********************************************************************/ 
 

@@ -10,7 +10,7 @@ group_size=8
 
 project_name=verl_agent_alfworld
 experiment_name=grpo_qwen2.5_7b_20260623
-default_local_dir=/path/to/checkpoints/${project_name}/${experiment_name}
+default_local_dir=${REWARDFLOW_CHECKPOINT_ROOT:-$PWD/checkpoints}/${project_name}/${experiment_name}
 # model_path=/data0/models/hub/models--Qwen--Qwen2.5-VL-7B-Instruct/snapshots/cc594898137f460bfe9f0759e9844b3ce807cfb5
 # model_path=/data0/models/hub/models--Qwen--Qwen2.5-VL-3B-Instruct/snapshots/66285546d2b821cf421d4f5eb2576359d3770cd3
 model_path=/data0/models/hub/models--Qwen--Qwen2.5-7B-Instruct/snapshots/a09a35458c702b33eeacc393d103063234e8bc28
