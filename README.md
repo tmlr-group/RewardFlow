@@ -52,7 +52,7 @@ process reward model or manual action-level annotations.
     - [4. Sokoban](#4-sokoban)
 - [Run Examples](#run-examples)
   - [RL Training](#rl-training)
-  - [Evaluate the step-150 checkpoint](#evaluate-the-step-150-checkpoint)
+  - [Evaluate the trained model](#evaluate-the-trained-model)
 - [Contributing](#contributing)
 - [Acknowledgement](#acknowledgement)
 - [Citation](#citation)
@@ -69,8 +69,8 @@ Sampled trajectories for the same task share a state graph. Task-specific state
 representations identify meeting points, allowing observed paths from different
 trajectories to contribute to an action's reward estimate.
 
-Code: [state preprocessing](agent_system/environments/env_manager.py),
-[state grouping and graph construction](agent_system/multi_turn_rollout/utils.py).
+Code: [state preprocessing](agent_system/environments/env_manager.py#L296-L434),
+[state grouping and graph construction](rewardflow/core_rewardflow.py#L325-L362).
 
 ### Reward propagation from observed success
 
@@ -81,8 +81,8 @@ change in potential across a transition:
 
 $$\widetilde r_t = \Phi(s_{t+1}) - \Phi(s_t).$$
 
-Code: [propagation](rewardflow/propagation.py),
-[action-reward computation](rewardflow/core_rewardflow.py).
+Code: [propagation](rewardflow/propagation.py#L4-L30),
+[action-reward computation](rewardflow/core_rewardflow.py#L390-L431).
 
 ### Complementary action-level and trajectory-level advantages
 
@@ -91,14 +91,14 @@ trajectory-level supervision. The two advantages are combined for PPO-style
 policy updates. Collaboration refers to reward estimation across trajectories;
 complementarity refers to the two optimization signals.
 
-Code: [advantage estimation](rewardflow/core_rewardflow.py),
-[training loop](verl/trainer/ppo/ray_trainer.py).
+Code: [advantage estimation](rewardflow/core_rewardflow.py#L89-L119),
+[training loop](verl/trainer/ppo/ray_trainer.py#L1368-L1408).
 
 # Results
 
 Results reported in the [paper](https://arxiv.org/abs/2603.18859):
 
-| Algorithm | Task | Model | Success / Accuracy (Paper) | Training Log |
+| Algorithm | Task | Model | Success Rate | Training Log |
 | --- | --- | --- | --- | --- |
 | RewardFlow | ALFWorld | Qwen2.5-1.5B-Instruct | 62.8% ± 1.8% | [![W&B](https://img.shields.io/badge/W%26B-view-FFBE00?logo=wandb)](https://forge.coreweave.com/wandb/TMARS/rewardflow_neurips2026_main_logs_20261206/reports/Training-Logs-on-ALFWorld-%281.5B%29--VmlldzoxODQxNTAyOA==?accessToken=4hcuze7eqzgufrwtkviy4oovjbttsbl0ua0qikmwvb6uemrelzfwv2g0zil2xs2k) |
 | RewardFlow | ALFWorld | Qwen2.5-3B-Instruct | 75.5% ± 3.2% | [![W&B](https://img.shields.io/badge/W%26B-view-FFBE00?logo=wandb)](https://forge.coreweave.com/wandb/TMARS/rewardflow_neurips2026_main_logs_20261206/reports/Training-Logs-on-ALFWorld-%283B%29--VmlldzoxODQxNTAyOQ==?accessToken=mhipj7ax4qhgnve3gbtx3p69lhc36ucex6j9ghuvj1ryuc9u3yohm9lt56xxjb2q) |
@@ -304,7 +304,7 @@ bash examples/rewardflow_trainer/run_sokoban.sh
 bash examples/rewardflow_trainer/run_search.sh
 ```
 
-## Evaluate the step-150 checkpoint
+## Evaluate the trained model
 
 ```bash
 export REWARDFLOW_EVAL_CHECKPOINT=/path/to/global_step_150
