@@ -16,6 +16,8 @@ Xiao Feng · Bo Han · Zhanke Zhou · Jiaqi Fan · Jiangchao Yao · Ka Ho Li · 
   <a href="https://github.com/tmlr-group/RewardFlow/issues"><img src="https://img.shields.io/github/issues/tmlr-group/RewardFlow?style=flat-square&color=green" alt="GitHub issues"></a>
   &nbsp;
   <a href="https://github.com/tmlr-group/RewardFlow/stargazers"><img src="https://img.shields.io/github/stars/tmlr-group/RewardFlow?style=social" alt="Repo stars"></a>
+  &nbsp;
+  <a href="#-alpha-systems"><img src="https://img.shields.io/badge/Alpha-Systems-405B78?style=flat-square" alt="Alpha Systems"></a>
 </p>
 
 **RewardFlow** estimates action-level rewards from the topology of a state graph
@@ -54,6 +56,7 @@ process reward model or manual action-level annotations.
   - [RL Training](#rl-training)
   - [Evaluate the trained model](#evaluate-the-trained-model)
 - [Contributing](#contributing)
+- [Alpha Systems](#-alpha-systems)
 - [Acknowledgement](#acknowledgement)
 - [Citation](#citation)
 
@@ -318,6 +321,16 @@ validation only, without optimizer updates.
 # Contributing
 
 We welcome contributions to RewardFlow. Please open an [issue](https://github.com/tmlr-group/RewardFlow/issues) or submit a pull request.
+
+# 🔗 Alpha Systems
+
+RewardFlow connects trajectories at shared states to estimate rewards for individual actions. See how [AlphaHebe propagates rewards through the graph](https://github.com/tmlr-group/AlphaHebe/blob/main/alphahebe/optimization/methods/model/rewardflow/propagation.py) from successful states back to earlier actions.
+
+| System | Role in the self-improvement loop |
+| :---: | :--- |
+| [<img src="https://raw.githubusercontent.com/AndrewZhou924/AndrewZhou924/35390eceba33069cba072776d42c10350629ca45/assets/alphaapollo-logo.svg" width="40" height="40" alt=""><br>**AlphaApollo**](https://github.com/tmlr-group/AlphaApollo) | **Reason**<br>Solve tasks with foundation models, tools, and skills. |
+| [<img src="https://raw.githubusercontent.com/AndrewZhou924/AndrewZhou924/35390eceba33069cba072776d42c10350629ca45/assets/alphadiana-logo.svg" width="40" height="40" alt=""><br>**AlphaDiana**](https://github.com/tmlr-group/AlphaDiana) | **Measure**<br>Evaluate results, diagnose failures, and track costs. |
+| [<img src="https://raw.githubusercontent.com/AndrewZhou924/AndrewZhou924/35390eceba33069cba072776d42c10350629ca45/assets/alphahebe-logo.svg" width="40" height="40" alt=""><br>**AlphaHebe**](https://github.com/tmlr-group/AlphaHebe) | **Improve**<br>Use feedback to refine the model or harness for the next run. |
 
 # Acknowledgement
 
