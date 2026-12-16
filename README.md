@@ -17,7 +17,7 @@ Xiao Feng · Bo Han · Zhanke Zhou · Jiaqi Fan · Jiangchao Yao · Ka Ho Li · 
   &nbsp;
   <a href="https://github.com/tmlr-group/RewardFlow/stargazers"><img src="https://img.shields.io/github/stars/tmlr-group/RewardFlow?style=social" alt="Repo stars"></a>
   &nbsp;
-  <a href="#-alpha-systems"><img src="https://img.shields.io/badge/Alpha-Systems-405B78?style=flat-square" alt="Alpha Systems"></a>
+  <a href="#alpha-systems"><img src="https://img.shields.io/badge/Alpha-Systems-405B78?style=flat-square" alt="Alpha Systems"></a>
 </p>
 
 **RewardFlow** estimates action-level rewards from the topology of a state graph
@@ -56,7 +56,7 @@ process reward model or manual action-level annotations.
   - [RL Training](#rl-training)
   - [Evaluate the trained model](#evaluate-the-trained-model)
 - [Contributing](#contributing)
-- [Alpha Systems](#-alpha-systems)
+- [Alpha Systems](#alpha-systems)
 - [Acknowledgement](#acknowledgement)
 - [Citation](#citation)
 
@@ -322,7 +322,7 @@ validation only, without optimizer updates.
 
 We welcome contributions to RewardFlow. Please open an [issue](https://github.com/tmlr-group/RewardFlow/issues) or submit a pull request.
 
-# 🔗 Alpha Systems
+# Alpha Systems
 
 RewardFlow connects trajectories at shared states to estimate rewards for individual actions. See how [AlphaHebe propagates rewards through the graph](https://github.com/tmlr-group/AlphaHebe/blob/main/alphahebe/optimization/methods/model/rewardflow/propagation.py) from successful states back to earlier actions.
 
